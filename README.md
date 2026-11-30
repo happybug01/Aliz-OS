@@ -6,10 +6,9 @@ Zéro dépendance, zéro build : du HTML/CSS/JS en modules ES natifs, servi stat
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
-Le dépôt est prêt pour GitHub Pages (le site est à la racine, chemins relatifs) :
+1. Ouvrir **https://happybug01.github.io/Aliz-OS/**
 
-1. **Settings → Pages → Build and deployment → Source** : choisir **GitHub Actions** (le workflow `.github/workflows/pages.yml` déploie automatiquement à chaque push), ou **Deploy from a branch** → branche `main` (ou `vibe/alizeos-webos-3baf6f`) → dossier `/ (root)`.
-2. Attendre ~1 minute, puis ouvrir : **https://happybug01.github.io/Aliz-OS/**
+(Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 
 ## Lancer en local
 
