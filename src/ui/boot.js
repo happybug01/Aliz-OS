@@ -1,4 +1,5 @@
 import { formatClock, formatDateLong } from '../core/settings.js';
+import { OS_VERSION } from '../core/seed.js';
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -12,7 +13,7 @@ export function showBootScreen(container) {
   overlay.innerHTML = `
     <div class="boot-logo"><span class="boot-star">✦</span></div>
     <div class="boot-name">AlizéOS</div>
-    <div class="boot-tag">votre bureau dans le navigateur</div>
+    <div class="boot-tag">votre système d'exploitation dans le navigateur — v${OS_VERSION}</div>
     <div class="boot-bar"><div class="boot-bar-fill"></div></div>
   `;
   container.appendChild(overlay);
@@ -35,7 +36,8 @@ export function showLockScreen(container, userName, opts = {}) {
         <div class="lock-pin-error" hidden>Code incorrect</div>
       </form>
     ` : ''}
-    <div class="lock-hint">${pinRequired ? 'Entrez votre code pour déverrouiller' : 'Cliquez ou appuyez sur une touche pour déverrouiller'}</div>
+    <div class="lock-hint">${pinRequired ? 'Entrez votre code pour déverrouiller' : 'Touchez l\'écran ou appuyez sur une touche pour déverrouiller'}</div>
+    <div class="lock-version">AlizéOS v${OS_VERSION}</div>
   `;
   overlay.querySelector('.lock-name').textContent = userName;
   overlay.querySelector('.lock-avatar').textContent = (userName.trim()[0] || 'A').toUpperCase();

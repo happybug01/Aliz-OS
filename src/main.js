@@ -310,19 +310,59 @@ async function start() {
   }
 }
 
+function installErrorReporter() {
+  const show = (msg) => {
+    console.error('[AlizéOS]', msg);
+    const app = document.getElementById('app');
+    if (!app) return;
+    let banner = document.getElementById('alize-error-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'alize-error-banner';
+      banner.className = 'error-banner';
+      document.body.appendChild(banner);
+    }
+    banner.textContent = `⚠ Erreur : ${msg}`;
+    banner.hidden = false;
+    setTimeout(() => {
+      banner.hidden = true;
+    }, 12000);
+  };
+  window.addEventListener('error', (ev) => show(String((ev.error && ev.error.message) || ev.message)));
+  window.addEventListener('unhandledrejection', (ev) => show(String((ev.reason && ev.reason.message) || ev.reason)));
+}
+
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      start().catch((err) => {
-        console.error(err);
-        const app = document.getElementById('app');
-        if (app) {
-          app.innerHTML = `<div class="boot-error">Erreur de démarrage : ${String(err && err.message || err)}</div>`;
-        }
-      });
+  installErrorReporter();
+  const launch = () => {
+    start().catch((err) => {
+      console.error(err);
+      const app = document.getElementById('app');
+      if (app) {
+        const msg = String((err && err.message) || err).replace(/[<>&"]/g, '');
+        app.innerHTML = `
+          <div class="boot-error">
+            <div class="boot-error-title">⚠ Erreur de démarrage</div>
+            <div class="boot-error-msg"></div>
+            <div class="boot-error-actions">
+              <button class="st-btn primary" id="alize-retry">↻ Recharger</button>
+              <button class="st-btn danger" id="alize-reset">🗑️ Réinitialiser la sauvegarde locale et recharger</button>
+            </div>
+            <div class="boot-error-hint">Si le problème persiste, videz le cache du navigateur (rechargement forcé) — GitHub Pages peut servir une ancienne version jusqu'à 10 min.</div>
+          </div>`;
+        app.querySelector('.boot-error-msg').textContent = msg;
+        app.querySelector('#alize-retry').addEventListener('click', () => location.reload());
+        app.querySelector('#alize-reset').addEventListener('click', () => {
+          clearAutosave();
+          location.reload();
+        });
+      }
     });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', launch);
   } else {
-    start().catch((err) => console.error(err));
+    launch();
   }
 }
 

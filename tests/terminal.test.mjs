@@ -118,7 +118,7 @@ test('commandes d\'app : open, whoami, date, version, about, clear, help', () =>
   assert.throws(() => runCommand('open inconnue', ctx), (e) => e.code === 'USAGE');
   assert.equal(runCommand('whoami', ctx).out, 'Alice');
   assert.match(runCommand('date', ctx).out, /2026/);
-  assert.match(runCommand('version', ctx).out, /1\.0\.0/);
+  assert.match(runCommand('version', ctx).out, /v\d+\.\d+\.\d+/);
   assert.match(runCommand('about', ctx).out, /AlizéOS/);
   assert.equal(runCommand('clear', ctx).clear, true);
   const help = runCommand('help', ctx).out;

@@ -3,6 +3,7 @@ import { VfsError } from './vfs.js';
 import { moveToTrash, listTrash, restoreFromTrash, purgeTrash } from './trash.js';
 import { isValidAppId } from './apps.js';
 import { isValidTheme, isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
+import { OS_VERSION } from './seed.js';
 
 export class TerminalError extends Error {
   constructor(code, message) {
@@ -223,12 +224,12 @@ const COMMANDS = {
   about: {
     usage: 'about',
     desc: 'À propos d\'AlizéOS',
-    run: () => ({ out: 'AlizéOS 1.0.0 — un système d\'exploitation dans votre navigateur.\nSauvegardez avec « save » puis retrouvez tout sur une autre machine.' })
+    run: () => ({ out: `AlizéOS v${OS_VERSION} — un système d'exploitation dans votre navigateur.\nSauvegardez avec « save » puis retrouvez tout sur une autre machine.` })
   },
   version: {
     usage: 'version',
     desc: 'Version d\'AlizéOS',
-    run: () => ({ out: 'AlizéOS 1.0.0 (format de sauvegarde v1)' })
+    run: () => ({ out: `AlizéOS v${OS_VERSION} (format de sauvegarde v1)` })
   },
   open: {
     usage: 'open <application>',
@@ -278,7 +279,7 @@ const COMMANDS = {
       const counts = ctx.stats();
       return {
         out: [
-          '   ✦  AlizéOS 1.0.0',
+          `   ✦  AlizéOS v${OS_VERSION}`,
           `   OS        : AlizéOS (navigateur, sauvegarde v1)`,
           `   Utilisateur: ${ctx.settings.userName}`,
           `   Thème     : ${ctx.settings.theme} / ${getWallpaper(ctx.settings.wallpaper).label}`,

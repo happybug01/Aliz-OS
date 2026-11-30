@@ -3,6 +3,7 @@ import { treeSize, countNodes } from '../core/vfs.js';
 import { pickSaveFile, importSaveFile } from '../ui/saveui.js';
 import { loadAutosave } from '../ui/storage.js';
 import { importSave } from '../core/save.js';
+import { OS_VERSION } from '../core/seed.js';
 import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
 
 export function mount(body, winCtx) {
@@ -74,7 +75,7 @@ export function mount(body, winCtx) {
       </section>
       <section class="st-panel" data-panel="systeme" hidden>
         <h2>Système</h2>
-        <div class="st-field"><span>Version</span><span>AlizéOS 1.0.0</span></div>
+        <div class="st-field"><span>Version</span><span>AlizéOS v${OS_VERSION}</span></div>
         <div class="st-field"><span>Format de sauvegarde</span><span>v1 (.alizeos.json)</span></div>
         <div class="st-field"><span>Fichiers / dossiers</span><span class="st-counts">—</span></div>
         <div class="st-field"><span>Navigateur</span><span class="st-browser"></span></div>

@@ -84,6 +84,19 @@ test('câblage : ctx.notifications est assigné AVANT mountTaskbar (régression 
   assert.ok(taskbarSrc.includes('ctx.notifications &&'), 'taskbar garde son accès à ctx.notifications');
 });
 
+test('régression mobile : simple toucher sur une icône ouvre l\'app', async () => {
+  const src = await readFile(join(ROOT, 'src/ui/desktop.js'), 'utf8');
+  assert.ok(src.includes("ctx.deviceMode === 'mobile'"), 'branche mobile présente');
+  assert.ok(/deviceMode === 'mobile'\)\s*{\s*btn\.addEventListener\('click'/.test(src.replace(/\n/g, ' ')), 'clic simple → openApp en mode mobile');
+});
+
+test('régression démarrage : rapporteur d\'erreurs global installé', async () => {
+  const src = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(src.includes("addEventListener('error'"), 'window error hook');
+  assert.ok(src.includes("addEventListener('unhandledrejection'"), 'unhandledrejection hook');
+  assert.ok(src.includes('alize-reset'), 'bouton de récupération (reset) sur écran d\'erreur');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

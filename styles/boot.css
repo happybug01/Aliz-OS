@@ -198,3 +198,93 @@
   font-size: 14px;
   letter-spacing: 0.04em;
 }
+
+/* ================= Bannière d'erreur globale ================= */
+.error-banner {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: min(560px, calc(100vw - 24px));
+  background: rgba(190, 18, 60, 0.92);
+  color: #fff;
+  font-size: 12.5px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.error-banner[hidden] {
+  display: none;
+}
+
+.boot-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.boot-error-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.boot-error-msg {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 10px 14px;
+  border-radius: 10px;
+  max-width: 80vw;
+  word-break: break-word;
+}
+
+.boot-error-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.boot-error-hint {
+  font-size: 11.5px;
+  color: #9aa3c0;
+  max-width: 460px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.boot-error .st-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.boot-error .st-btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.boot-error .st-btn.danger {
+  border-color: rgba(251, 113, 133, 0.6);
+  color: #fecdd3;
+}
+
+.lock-version {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #5b6480;
+  letter-spacing: 0.08em;
+}
