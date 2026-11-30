@@ -2,7 +2,7 @@ name: Déployer le site AlizéOS (GitHub Pages)
 
 on:
   push:
-    branches: [main, vibe/alizeos-webos-3baf6f]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,20 +15,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Configurer Pages
         uses: actions/configure-pages@v5
       - name: Publier le site (racine du dépôt)
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Déployer sur GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
