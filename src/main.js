@@ -11,7 +11,9 @@ import { mountStartMenu } from './ui/startmenu.js';
 import { mountWindows } from './ui/windows.js';
 import { mountToasts } from './ui/toasts.js';
 import { mountSpotlight } from './ui/spotlight.js';
-import { exportCurrentSave } from './ui/saveui.js';
+import { mountProgress } from './ui/progress.js';
+import { exportCurrentSave, importSaveFile } from './ui/saveui.js';
+import { isSaveFileName } from './core/save.js';
 import { createClipboard, copyText } from './core/clipboard.js';
 import { addRecent } from './core/recent.js';
 import { matches, SHORTCUTS } from './core/shortcuts.js';
@@ -120,9 +122,25 @@ async function start() {
     if (taskbar) taskbar.tick();
   };
 
-  ctx.exportSaveNow = () => {
+  ctx.exportSaveNow = async () => {
     persistNow();
-    exportCurrentSave(ctx);
+    try {
+      await exportCurrentSave(ctx);
+    } catch (err) {
+      toasts.notify(`Export impossible : ${err.message}`, 'error');
+    }
+  };
+
+  ctx.restoreSaveFile = async (file) => {
+    try {
+      const restored = await importSaveFile(ctx, file);
+      toasts.notify(`Sauvegarde « ${file.name} » restaurée — rechargement…`, 'save', 6000);
+      setTimeout(() => ctx.restart(), 1200);
+      return restored;
+    } catch (err) {
+      toasts.notify(err.message, 'error', 8000);
+      return null;
+    }
   };
 
   ctx.resetSession = () => {
@@ -201,6 +219,7 @@ async function start() {
   ctx.notifications = toasts;
   ctx.notify = toasts.notify;
   toasts.setDnd(ctx.settings.dnd);
+  ctx.progress = mountProgress(app);
   taskbar = mountTaskbar(ctx, app);
   startmenu = mountStartMenu(ctx, app);
   spotlight = mountSpotlight(ctx, app);

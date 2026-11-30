@@ -1,5 +1,6 @@
 import { exportSave, importSave, buildSaveFileName, SaveError } from '../core/save.js';
 import { writeAutosave } from './storage.js';
+import { tick } from './progress.js';
 
 export function downloadTextFile(filename, text, mime = 'application/json') {
   const blob = new Blob([text], { type: `${mime};charset=utf-8` });
@@ -13,12 +14,29 @@ export function downloadTextFile(filename, text, mime = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export function exportCurrentSave(ctx) {
-  const json = exportSave({ settings: ctx.settings, fs: ctx.vfs });
-  const name = buildSaveFileName();
-  downloadTextFile(name, json);
-  ctx.notify(`Sauvegarde téléchargée (${name})`, 'save');
-  return json;
+export async function exportCurrentSave(ctx, progress) {
+  const p = progress || (ctx.progress && ctx.progress.show('💾 Préparation de la sauvegarde…'));
+  try {
+    p && p.set(15, 'Lecture de l\'état du système…');
+    await tick(320);
+    const state = { settings: ctx.settings, fs: ctx.vfs };
+    p && p.set(45, 'Sérialisation des fichiers…');
+    await tick(420);
+    const json = exportSave(state);
+    const name = buildSaveFileName();
+    p && p.set(72, 'Calcul de l\'empreinte (checksum)…');
+    await tick(300);
+    p && p.set(92, `Téléchargement de ${name}…`);
+    await tick(380);
+    downloadTextFile(name, json);
+    p && p.set(100, 'Terminé ✔');
+    p && p.done();
+    ctx.notify(`Sauvegarde téléchargée : ${name}`, 'save');
+    return json;
+  } catch (err) {
+    p && p.fail(err.message);
+    throw err;
+  }
 }
 
 export function readFileAsText(file) {
@@ -30,20 +48,34 @@ export function readFileAsText(file) {
   });
 }
 
-export async function importSaveFile(ctx, file) {
-  const text = await readFileAsText(file);
-  let restored;
+export async function importSaveFile(ctx, file, progress) {
+  const p = progress || (ctx.progress && ctx.progress.show(`⬆️ Restauration de ${file.name}…`));
   try {
-    restored = importSave(text);
-  } catch (err) {
-    if (err instanceof SaveError) {
-      throw new Error(`Sauvegarde rejetée (${err.code}) : ${err.message}`);
+    p && p.set(18, 'Lecture du fichier…');
+    const text = await readFileAsText(file);
+    await tick(280);
+    p && p.set(48, 'Vérification de l\'empreinte et de la version…');
+    await tick(360);
+    let restored;
+    try {
+      restored = importSave(text);
+    } catch (err) {
+      if (err instanceof SaveError) {
+        throw new Error(`Sauvegarde rejetée (${err.code}) : ${err.message}`);
+      }
+      throw err;
     }
+    p && p.set(78, 'Écriture dans la sauvegarde automatique…');
+    const json = exportSave({ settings: restored.settings, fs: restored.fs });
+    writeAutosave(json);
+    await tick(300);
+    p && p.set(100, 'Rechargement du système…');
+    p && p.done();
+    return restored;
+  } catch (err) {
+    p && p.fail(err.message);
     throw err;
   }
-  const json = exportSave({ settings: restored.settings, fs: restored.fs });
-  writeAutosave(json);
-  return restored;
 }
 
 export function pickSaveFile() {

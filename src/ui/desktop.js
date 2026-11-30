@@ -2,6 +2,7 @@ import { listDesktopApps } from '../core/apps.js';
 import { getWallpaper } from '../core/settings.js';
 import { writeFile, joinPath, mkdir } from '../core/vfs.js';
 import { readFileAsText } from './saveui.js';
+import { isSaveFileName } from '../core/save.js';
 import { showContextMenu, closeContextMenu } from './contextmenu.js';
 
 export function mountDesktop(ctx, container) {
@@ -96,6 +97,13 @@ export function mountDesktop(ctx, container) {
   async function dropFiles(ev) {
     const files = ev.dataTransfer && ev.dataTransfer.files ? [...ev.dataTransfer.files] : [];
     if (files.length === 0) return;
+    const saveFile = files.find((f) => isSaveFileName(f.name));
+    if (saveFile) {
+      if (window.confirm(`Restaurer la sauvegarde « ${saveFile.name} » ? Tout l'état actuel sera remplacé.`)) {
+        await ctx.restoreSaveFile(saveFile);
+      }
+      return;
+    }
     let done = 0;
     for (const file of files) {
       try {

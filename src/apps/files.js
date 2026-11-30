@@ -319,12 +319,18 @@ export function mount(body, winCtx) {
     }
   });
 
-  btnDownload.addEventListener('click', () => {
+  btnDownload.addEventListener('click', async () => {
     if (!selected) return;
     const target = joinPath(cwd, selected);
     try {
+      const p = winCtx.progress && winCtx.progress.show(`⬇️ Téléchargement de ${selected}…`);
+      p && p.set(30, 'Lecture du fichier virtuel…');
       const content = readFile(winCtx.vfs, target);
+      await new Promise((r) => setTimeout(r, 350));
+      p && p.set(75, 'Préparation du téléchargement…');
+      await new Promise((r) => setTimeout(r, 300));
       downloadTextFile(selected, content, 'text/plain');
+      p && p.done();
       winCtx.notify(`Téléchargé sur cette machine : ${selected}`, 'save');
     } catch (err) {
       winCtx.notify(err.message, 'error');

@@ -101,6 +101,10 @@ export function importSave(json) {
   };
 }
 
+export function isSaveFileName(name) {
+  return /(^|\.)alizeos(\.json)?$/i.test(String(name || ''));
+}
+
 export function buildSaveFileName(date = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;

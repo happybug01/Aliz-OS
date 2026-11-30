@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAVE_APP_ID, SAVE_VERSION, SAVE_EXTENSION, SaveError, checksum, canonicalize, exportSave, importSave, buildSaveFileName, buildState } from '../src/core/save.js';
+import { SAVE_APP_ID, SAVE_VERSION, SAVE_EXTENSION, SaveError, checksum, canonicalize, exportSave, importSave, buildSaveFileName, buildState, isSaveFileName } from '../src/core/save.js';
 import { createSettings, DEFAULT_SETTINGS } from '../src/core/settings.js';
 import { seedVfs } from '../src/core/seed.js';
 import { writeFile, mkdir, readFile } from '../src/core/vfs.js';
@@ -98,6 +98,16 @@ test('importSave assainit les réglages invalides vers les défauts', () => {
   parsed.checksum = checksum(canonicalize(parsed.state));
   const restored = importSave(JSON.stringify(parsed));
   assert.deepEqual(restored.settings, DEFAULT_SETTINGS);
+});
+
+test('isSaveFileName reconnaît les fichiers de sauvegarde (glisser-déposer)', () => {
+  assert.equal(isSaveFileName('alizeos-sauvegarde-20260630-120000.alizeos.json'), true);
+  assert.equal(isSaveFileName('ma-sauvegarde.alizeos'), true);
+  assert.equal(isSaveFileName('ALIZEOS.JSON'), true);
+  assert.equal(isSaveFileName('photo.png'), false);
+  assert.equal(isSaveFileName('notes.json'), false, 'un .json quelconque n\'est pas une sauvegarde (vérifiée au contenu)');
+  assert.equal(isSaveFileName(''), false);
+  assert.equal(isSaveFileName(null), false);
 });
 
 test('buildSaveFileName a le bon format et l\'extension .alizeos.json', () => {

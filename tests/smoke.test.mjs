@@ -16,7 +16,8 @@ const CORE_MODULES = [
 ];
 const UI_MODULES = [
   'src/ui/storage.js', 'src/ui/toasts.js', 'src/ui/boot.js', 'src/ui/desktop.js', 'src/ui/taskbar.js',
-  'src/ui/startmenu.js', 'src/ui/windows.js', 'src/ui/saveui.js', 'src/ui/spotlight.js', 'src/ui/contextmenu.js'
+  'src/ui/startmenu.js', 'src/ui/windows.js', 'src/ui/saveui.js', 'src/ui/spotlight.js', 'src/ui/contextmenu.js',
+  'src/ui/progress.js'
 ];
 const APP_MODULES = [
   'src/apps/files.js', 'src/apps/notepad.js', 'src/apps/terminal.js',
