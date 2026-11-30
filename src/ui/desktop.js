@@ -1,5 +1,7 @@
 import { listDesktopApps } from '../core/apps.js';
 import { getWallpaper } from '../core/settings.js';
+import { writeFile, joinPath } from '../core/vfs.js';
+import { readFileAsText } from './saveui.js';
 
 export function mountDesktop(ctx, container) {
   const wallpaper = document.createElement('div');
@@ -40,6 +42,36 @@ export function mountDesktop(ctx, container) {
     }
   }
   container.addEventListener('mousedown', dismissSelection);
+
+  async function dropFiles(ev) {
+    const files = ev.dataTransfer && ev.dataTransfer.files ? [...ev.dataTransfer.files] : [];
+    if (files.length === 0) return;
+    let done = 0;
+    for (const file of files) {
+      try {
+        const text = await readFileAsText(file);
+        writeFile(ctx.vfs, joinPath('/Téléchargements', file.name), text);
+        done += 1;
+      } catch (err) {
+        ctx.notify(`Import impossible : ${file.name} (${err.message})`, 'error');
+      }
+    }
+    if (done > 0) {
+      ctx.changed();
+      ctx.notify(`${done} fichier${done > 1 ? 's' : ''} déposé${done > 1 ? 's' : ''} dans /Téléchargements ⬇️`, 'save');
+    }
+  }
+
+  container.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    wallpaper.classList.add('drop-target');
+  });
+  container.addEventListener('dragleave', () => wallpaper.classList.remove('drop-target'));
+  container.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    wallpaper.classList.remove('drop-target');
+    dropFiles(ev);
+  });
 
   applyWallpaper();
   renderIcons();

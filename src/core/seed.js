@@ -9,6 +9,7 @@ export function seedVfs(opts = {}) {
   mkdir(root, '/Documents/Projets', opts);
   mkdir(root, '/Téléchargements', opts);
   mkdir(root, '/Images', opts);
+  mkdir(root, '/Corbeille', opts);
 
   writeFile(
     root,

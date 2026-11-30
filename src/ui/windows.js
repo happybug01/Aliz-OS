@@ -5,6 +5,10 @@ import * as notepadApp from '../apps/notepad.js';
 import * as terminalApp from '../apps/terminal.js';
 import * as calculatorApp from '../apps/calculator.js';
 import * as settingsApp from '../apps/settings.js';
+import * as trashApp from '../apps/trash.js';
+import * as minesApp from '../apps/mines.js';
+import * as clockApp from '../apps/clock.js';
+import * as galleryApp from '../apps/gallery.js';
 import * as aboutApp from '../apps/about.js';
 
 const LOADERS = {
@@ -13,6 +17,10 @@ const LOADERS = {
   terminal: terminalApp.mount,
   calculator: calculatorApp.mount,
   settings: settingsApp.mount,
+  trash: trashApp.mount,
+  mines: minesApp.mount,
+  clock: clockApp.mount,
+  gallery: galleryApp.mount,
   about: aboutApp.mount
 };
 

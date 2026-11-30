@@ -4,6 +4,7 @@ import { TerminalError, createSession, runCommand, splitArgs, resolvePath, listC
 import { seedVfs } from '../src/core/seed.js';
 import { createSettings, formatBytes } from '../src/core/settings.js';
 import { treeSize, countNodes, writeFile, readFile, mkdir, exists } from '../src/core/vfs.js';
+import { listTrash } from '../src/core/trash.js';
 
 const T = Date.UTC(2026, 0, 15, 10, 30, 5);
 
@@ -87,13 +88,27 @@ test('cat, echo avec redirection, touch, mkdir, rm, stat', () => {
   runCommand('mkdir Nouveau', ctx);
   assert.equal(exists(ctx.vfs, '/Documents/Nouveau'), true);
   runCommand('rm vide.txt', ctx);
-  assert.equal(exists(ctx.vfs, '/Documents/vide.txt'), false);
+  assert.equal(exists(ctx.vfs, '/Documents/vide.txt'), false, 'rm envoie à la corbeille');
+  assert.equal(exists(ctx.vfs, '/Corbeille/vide.txt'), true);
+  assert.match(runCommand('trash', ctx).out, /vide\.txt/);
+  runCommand('restore vide.txt', ctx);
+  assert.equal(exists(ctx.vfs, '/Documents/vide.txt'), true, 'restore remet le fichier');
+  runCommand('rm -f vide.txt', ctx);
+  assert.equal(exists(ctx.vfs, '/Documents/vide.txt'), false, 'rm -f supprime définitivement');
+  assert.equal(exists(ctx.vfs, '/Corbeille/vide.txt'), false);
+  runCommand('rm Nouveau', ctx);
+  assert.equal(exists(ctx.vfs, '/Corbeille/Nouveau'), true);
+  assert.match(runCommand('purge', ctx).out, /vidée/);
   const st = runCommand('stat hello.txt', ctx).out;
   assert.match(st, /fichier/);
   assert.match(st, /12 o/);
   assert.throws(() => runCommand('cat', ctx), (e) => e.code === 'USAGE');
   assert.throws(() => runCommand('rm', ctx), (e) => e.code === 'USAGE');
   assert.throws(() => runCommand('cat /Documents', ctx), (e) => e.code === 'EISDIR');
+  runCommand('rm hello.txt', ctx);
+  assert.equal(listTrash(ctx.vfs).length >= 1, true);
+  assert.throws(() => runCommand('restore inconnu', ctx), (e) => e.code === 'ENOENT');
+  assert.throws(() => runCommand('rm', ctx), (e) => e.code === 'USAGE');
 });
 
 test('commandes d\'app : open, whoami, date, version, about, clear, help', () => {

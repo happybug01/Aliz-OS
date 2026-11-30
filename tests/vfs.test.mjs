@@ -156,5 +156,5 @@ test('seedVfs fournit une arborescence cohérente', () => {
     assert.equal(exists(root, p), true, p);
   }
   assert.ok(readFile(root, '/Documents/Bienvenue.txt').includes('AlizéOS'));
-  assert.deepEqual(countNodes(root), { files: 4, dirs: 5 });
+  assert.deepEqual(countNodes(root), { files: 4, dirs: 6 });
 });

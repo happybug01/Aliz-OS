@@ -1,5 +1,6 @@
 import { list, readFile, writeFile, mkdir, remove, rename, exists, stat, treeSize } from '../core/vfs.js';
 import { VfsError, joinPath } from '../core/vfs.js';
+import { moveToTrash, purgeTrash, TRASH_DIR } from '../core/trash.js';
 import { formatBytes } from '../core/settings.js';
 import { downloadTextFile, readFileAsText } from '../ui/saveui.js';
 
@@ -8,6 +9,7 @@ const PLACES = [
   { path: '/Documents', icon: '📄', label: 'Documents' },
   { path: '/Téléchargements', icon: '⬇️', label: 'Téléchargements' },
   { path: '/Images', icon: '🖼️', label: 'Images' },
+  { path: '/Corbeille', icon: '🗑️', label: 'Corbeille' },
   { path: '/', icon: '💽', label: 'Racine' }
 ];
 
@@ -231,12 +233,18 @@ export function mount(body, winCtx) {
   btnDelete.addEventListener('click', () => {
     if (!selected) return;
     const target = joinPath(cwd, selected);
-    if (!window.confirm(`Supprimer définitivement « ${target} » ?`)) return;
+    const inTrash = cwd === TRASH_DIR;
+    if (!window.confirm(inTrash ? `Supprimer définitivement « ${selected} » ?` : `Mettre « ${target} » à la corbeille ?`)) return;
     try {
-      remove(winCtx.vfs, target);
+      if (inTrash) {
+        purgeTrash(winCtx.vfs, selected);
+        winCtx.notify(`Supprimé définitivement : ${selected}`, 'success');
+      } else {
+        moveToTrash(winCtx.vfs, target);
+        winCtx.notify(`Mis à la corbeille : ${target} 🗑️`, 'success');
+      }
       winCtx.changed();
       selected = null;
-      winCtx.notify(`Supprimé : ${target}`, 'success');
       refresh();
     } catch (err) {
       winCtx.notify(err.message, 'error');
@@ -285,6 +293,37 @@ export function mount(body, winCtx) {
       selected = null;
       renderContent();
     }
+  });
+
+  async function importFiles(fileList) {
+    const files = [...fileList];
+    if (files.length === 0) return;
+    let done = 0;
+    for (const file of files) {
+      try {
+        const text = await readFileAsText(file);
+        writeFile(winCtx.vfs, joinPath(cwd, file.name), text);
+        done += 1;
+      } catch (err) {
+        winCtx.notify(`Import impossible : ${file.name} (${err.message})`, 'error');
+      }
+    }
+    if (done > 0) {
+      winCtx.changed();
+      winCtx.notify(`${done} fichier${done > 1 ? 's' : ''} importé${done > 1 ? 's' : ''} dans ${cwd}`, 'success');
+      refresh();
+    }
+  }
+
+  content.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    content.classList.add('drop-target');
+  });
+  content.addEventListener('dragleave', () => content.classList.remove('drop-target'));
+  content.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    content.classList.remove('drop-target');
+    if (ev.dataTransfer && ev.dataTransfer.files) importFiles(ev.dataTransfer.files);
   });
 
   refresh();

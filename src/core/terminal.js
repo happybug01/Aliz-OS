@@ -1,5 +1,6 @@
 import { normalizePath, joinPath, lookup, list, readFile, writeFile, mkdir, remove, exists, stat } from './vfs.js';
 import { VfsError } from './vfs.js';
+import { moveToTrash, listTrash, restoreFromTrash, purgeTrash } from './trash.js';
 import { isValidAppId } from './apps.js';
 import { isValidTheme, isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
 
@@ -142,12 +143,49 @@ const COMMANDS = {
     }
   },
   rm: {
-    usage: 'rm <chemin>',
-    desc: 'Supprimer un fichier ou un dossier',
+    usage: 'rm [-f] <chemin>',
+    desc: 'Mettre à la corbeille (rm -f = supprimer définitivement)',
     run: (args, ctx) => {
-      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : rm <chemin>');
-      remove(ctx.vfs, resolvePath(ctx.session, args[0]));
-      return { out: '' };
+      const force = args.includes('-f');
+      const paths = args.filter((a) => !a.startsWith('-'));
+      if (paths.length === 0) throw new TerminalError('USAGE', 'Usage : rm [-f] <chemin>');
+      const target = resolvePath(ctx.session, paths[0]);
+      if (force) {
+        remove(ctx.vfs, target);
+        return { out: `Supprimé définitivement : ${target}` };
+      }
+      const res = moveToTrash(ctx.vfs, target);
+      return { out: `Mis à la corbeille : ${target} (restaurable avec « restore ${res.trashName} »)` };
+    }
+  },
+  trash: {
+    usage: 'trash',
+    desc: 'Lister la corbeille',
+    run: (_args, ctx) => {
+      const items = listTrash(ctx.vfs);
+      if (items.length === 0) return { out: 'Corbeille vide 🧹' };
+      return {
+        out: items
+          .map((i) => `  ${i.name.padEnd(28)} ← ${i.original || '?'}${i.deletedAt ? `  (${new Date(i.deletedAt).toLocaleString('fr-FR')})` : ''}`)
+          .join('\n')
+      };
+    }
+  },
+  restore: {
+    usage: 'restore <nom-dans-la-corbeille>',
+    desc: 'Restaurer un élément de la corbeille à sa place d\'origine',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : restore <nom>');
+      const back = restoreFromTrash(ctx.vfs, args[0]);
+      return { out: `Restauré : ${back}` };
+    }
+  },
+  purge: {
+    usage: 'purge [nom]',
+    desc: 'Supprimer définitivement un élément de la corbeille (ou tout vider)',
+    run: (args, ctx) => {
+      const n = purgeTrash(ctx.vfs, args[0] || undefined);
+      return { out: args[0] ? `Supprimé définitivement : ${args[0]}` : `Corbeille vidée (${n} élément${n > 1 ? 's' : ''})` };
     }
   },
   stat: {
