@@ -197,15 +197,14 @@ async function start() {
   });
 
   desktop = mountDesktop(ctx, app);
-  taskbar = mountTaskbar(ctx, app);
-  startmenu = mountStartMenu(ctx, app);
   toasts = mountToasts(app);
-  spotlight = mountSpotlight(ctx, app);
-  windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
-
   ctx.notifications = toasts;
   ctx.notify = toasts.notify;
   toasts.setDnd(ctx.settings.dnd);
+  taskbar = mountTaskbar(ctx, app);
+  startmenu = mountStartMenu(ctx, app);
+  spotlight = mountSpotlight(ctx, app);
+  windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
 
   ctx.openApp = (appId, opts = {}) => {
     if (!isValidAppId(appId)) {

@@ -73,6 +73,17 @@ test('scripts/serve.mjs existe et n\'écoute que localhost', async () => {
   assert.doesNotMatch(src, /0\.0\.0\.0/);
 });
 
+test('câblage : ctx.notifications est assigné AVANT mountTaskbar (régression apps qui ne s\'ouvrent plus)', async () => {
+  const src = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  const iNotif = src.indexOf('ctx.notifications = toasts');
+  const iTaskbar = src.indexOf('mountTaskbar(ctx, app)');
+  assert.ok(iNotif !== -1, 'ctx.notifications = toasts présent');
+  assert.ok(iTaskbar !== -1, 'mountTaskbar présent');
+  assert.ok(iNotif < iTaskbar, 'les toasts doivent être montés avant la barre des tâches');
+  const taskbarSrc = await readFile(join(ROOT, 'src/ui/taskbar.js'), 'utf8');
+  assert.ok(taskbarSrc.includes('ctx.notifications &&'), 'taskbar garde son accès à ctx.notifications');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

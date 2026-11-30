@@ -134,7 +134,7 @@ export function mountTaskbar(ctx, container) {
     });
   }
 
-  if (ctx.notifications.onChange) {
+  if (ctx.notifications && ctx.notifications.onChange) {
     ctx.notifications.onChange(() => {
       if (!notifPanel.hidden) renderNotifs();
       else {
