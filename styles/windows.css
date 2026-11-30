@@ -1,0 +1,156 @@
+.window-layer {
+  position: absolute;
+  inset: 0 0 var(--taskbar-h) 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  min-height: 180px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  overflow: hidden;
+  pointer-events: auto;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.window.win-enter {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.window.win-leave {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.window.minimized {
+  display: none;
+}
+
+.window.maximized {
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+}
+
+.window:not(.active) {
+  border-color: var(--border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.win-titlebar {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px 0 13px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  touch-action: none;
+}
+
+.window.active .win-titlebar {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+}
+
+.win-titlebar:active {
+  cursor: grabbing;
+}
+
+.win-icon {
+  font-size: 16px;
+}
+
+.win-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.win-controls {
+  display: flex;
+  gap: 2px;
+}
+
+.win-btn {
+  width: 30px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.win-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.win-close:hover {
+  background: #e11d48;
+  color: #fff;
+}
+
+.win-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.win-body > * {
+  position: absolute;
+  inset: 0;
+}
+
+.win-resize {
+  position: absolute;
+  z-index: 5;
+}
+
+.win-resize-e {
+  top: 6px;
+  right: -3px;
+  bottom: 8px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.win-resize-s {
+  left: 6px;
+  right: 8px;
+  bottom: -3px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.win-resize-se {
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  cursor: nwse-resize;
+}
+
+.window.maximized .win-resize {
+  display: none;
+}

@@ -1,0 +1,273 @@
+import { normalizePath, joinPath, lookup, list, readFile, writeFile, mkdir, remove, exists, stat } from './vfs.js';
+import { VfsError } from './vfs.js';
+import { isValidAppId } from './apps.js';
+import { isValidTheme, isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
+
+export class TerminalError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'TerminalError';
+    this.code = code;
+  }
+}
+
+export function createSession(home = '/') {
+  return { cwd: normalizePath(home).join('/') ? '/' + normalizePath(home).join('/') : '/' };
+}
+
+export function resolvePath(session, arg) {
+  if (!arg) return session.cwd;
+  if (arg.startsWith('/')) return '/' + normalizePath(arg).join('/');
+  return joinPath(session.cwd, arg);
+}
+
+export function splitArgs(line) {
+  const args = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ' ' || ch === '\t') {
+      if (cur !== '') {
+        args.push(cur);
+        cur = '';
+      }
+      continue;
+    }
+    cur += ch;
+  }
+  if (quote) throw new TerminalError('CITATION', 'Guillemets non fermés');
+  if (cur !== '') args.push(cur);
+  return args;
+}
+
+
+
+const COMMANDS = {
+  help: {
+    usage: 'help',
+    desc: 'Afficher la liste des commandes',
+    run: () => ({
+      out: Object.values(COMMANDS)
+        .map((c) => `  ${c.usage.padEnd(22)} ${c.desc}`)
+        .join('\n')
+    })
+  },
+  ls: {
+    usage: 'ls [chemin]',
+    desc: 'Lister le contenu d\'un dossier',
+    run: (args, ctx) => {
+      const long = args.includes('-l');
+      const paths = args.filter((a) => !a.startsWith('-'));
+      const target = resolvePath(ctx.session, paths[0]);
+      const entries = list(ctx.vfs, target);
+      if (entries.length === 0) return { out: '' };
+      if (long) {
+        return {
+          out: entries
+            .map((e) => `${e.type === 'dir' ? 'd' : '-'}${String(e.size).padStart(8)}  ${new Date(e.modifiedAt).toISOString().slice(0, 16).replace('T', ' ')}  ${e.name}${e.type === 'dir' ? '/' : ''}`)
+            .join('\n')
+        };
+      }
+      return { out: entries.map((e) => (e.type === 'dir' ? e.name + '/' : e.name)).join('  ') };
+    }
+  },
+  cd: {
+    usage: 'cd <chemin>',
+    desc: 'Changer de dossier courant',
+    run: (args, ctx) => {
+      if (args.length === 0) {
+        ctx.session.cwd = '/';
+        return { out: '' };
+      }
+      const target = resolvePath(ctx.session, args[0]);
+      const node = lookup(ctx.vfs, target);
+      if (node.type !== 'dir') throw new VfsError('ENOTDIR', `« ${args[0]} » n'est pas un dossier`);
+      ctx.session.cwd = target === '' ? '/' : target;
+      return { out: '' };
+    }
+  },
+  pwd: {
+    usage: 'pwd',
+    desc: 'Afficher le dossier courant',
+    run: (_args, ctx) => ({ out: ctx.session.cwd || '/' })
+  },
+  cat: {
+    usage: 'cat <fichier>',
+    desc: 'Afficher le contenu d\'un fichier',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : cat <fichier>');
+      return { out: readFile(ctx.vfs, resolvePath(ctx.session, args[0])) };
+    }
+  },
+  echo: {
+    usage: 'echo <texte...> [> fichier]',
+    desc: 'Afficher du texte, ou l\'écrire dans un fichier avec >',
+    run: (args, ctx) => {
+      const gt = args.indexOf('>');
+      if (gt === -1) return { out: args.join(' ') };
+      const text = args.slice(0, gt).join(' ');
+      const file = args[gt + 1];
+      if (!file) throw new TerminalError('USAGE', 'Usage : echo texte > fichier');
+      writeFile(ctx.vfs, resolvePath(ctx.session, file), text + '\n');
+      return { out: '' };
+    }
+  },
+  mkdir: {
+    usage: 'mkdir <dossier>',
+    desc: 'Créer un dossier',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : mkdir <dossier>');
+      mkdir(ctx.vfs, resolvePath(ctx.session, args[0]), { recursive: args.includes('-p') });
+      return { out: '' };
+    }
+  },
+  touch: {
+    usage: 'touch <fichier>',
+    desc: 'Créer un fichier vide (ou mettre à jour sa date)',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : touch <fichier>');
+      const p = resolvePath(ctx.session, args[0]);
+      if (!exists(ctx.vfs, p)) writeFile(ctx.vfs, p, '');
+      return { out: '' };
+    }
+  },
+  rm: {
+    usage: 'rm <chemin>',
+    desc: 'Supprimer un fichier ou un dossier',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : rm <chemin>');
+      remove(ctx.vfs, resolvePath(ctx.session, args[0]));
+      return { out: '' };
+    }
+  },
+  stat: {
+    usage: 'stat <chemin>',
+    desc: 'Informations sur un fichier ou dossier',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : stat <chemin>');
+      const s = stat(ctx.vfs, resolvePath(ctx.session, args[0]));
+      return {
+        out: [
+          `  nom    : ${s.name || '/'}${s.type === 'dir' ? '/' : ''}`,
+          `  type   : ${s.type === 'dir' ? 'dossier' : 'fichier'}`,
+          `  taille : ${s.size} o`,
+          s.type === 'dir' ? `  contenu: ${s.children} élément(s)` : '',
+          `  modifié : ${new Date(s.modifiedAt).toLocaleString('fr-FR')}`
+        ].filter(Boolean).join('\n')
+      };
+    }
+  },
+  whoami: {
+    usage: 'whoami',
+    desc: 'Afficher l\'utilisateur courant',
+    run: (_args, ctx) => ({ out: ctx.settings.userName })
+  },
+  date: {
+    usage: 'date',
+    desc: 'Afficher la date et l\'heure',
+    run: (_args, ctx) => ({ out: formatDateLong(new Date(ctx.now())) + ' — ' + new Date(ctx.now()).toLocaleTimeString('fr-FR') })
+  },
+  clear: {
+    usage: 'clear',
+    desc: 'Effacer le terminal',
+    run: () => ({ clear: true })
+  },
+  about: {
+    usage: 'about',
+    desc: 'À propos d\'AlizéOS',
+    run: () => ({ out: 'AlizéOS 1.0.0 — un système d\'exploitation dans votre navigateur.\nSauvegardez avec « save » puis retrouvez tout sur une autre machine.' })
+  },
+  version: {
+    usage: 'version',
+    desc: 'Version d\'AlizéOS',
+    run: () => ({ out: 'AlizéOS 1.0.0 (format de sauvegarde v1)' })
+  },
+  open: {
+    usage: 'open <application>',
+    desc: 'Ouvrir une application (files, notepad, terminal, calculator, settings, about)',
+    run: (args, ctx) => {
+      if (args.length === 0 || !isValidAppId(args[0])) {
+        throw new TerminalError('USAGE', 'Usage : open <files|notepad|terminal|calculator|settings|about>');
+      }
+      ctx.openApp(args[0]);
+      return { out: `Ouverture de ${args[0]}…` };
+    }
+  },
+  theme: {
+    usage: 'theme <sombre|clair>',
+    desc: 'Changer le thème',
+    run: (args, ctx) => {
+      if (args.length === 0) return { out: `Thème actuel : ${ctx.settings.theme} (${THEMES.map((t) => t.id).join(', ')})` };
+      if (!isValidTheme(args[0])) throw new TerminalError('USAGE', `Thème inconnu : ${args[0]} (${THEMES.map((t) => t.id).join(', ')})`);
+      ctx.setSetting('theme', args[0]);
+      return { out: `Thème : ${args[0]}` };
+    }
+  },
+  wallpaper: {
+    usage: 'wallpaper [id]',
+    desc: 'Changer ou lister les fonds d\'écran',
+    run: (args, ctx) => {
+      if (args.length === 0) {
+        return { out: `Fond actuel : ${getWallpaper(ctx.settings.wallpaper).label}\nDisponibles : ${WALLPAPERS.map((w) => w.id).join(', ')}` };
+      }
+      if (!isValidWallpaper(args[0])) throw new TerminalError('USAGE', `Fond inconnu : ${args[0]} (${WALLPAPERS.map((w) => w.id).join(', ')})`);
+      ctx.setSetting('wallpaper', args[0]);
+      return { out: `Fond d'écran : ${getWallpaper(args[0]).label}` };
+    }
+  },
+  save: {
+    usage: 'save',
+    desc: 'Télécharger le fichier de sauvegarde .alizeos.json',
+    run: (_args, ctx) => {
+      ctx.exportSave();
+      return { out: 'Sauvegarde téléchargée ✔' };
+    }
+  },
+  alizefetch: {
+    usage: 'alizefetch',
+    desc: 'Résumé système façon neofetch',
+    run: (_args, ctx) => {
+      const counts = ctx.stats();
+      return {
+        out: [
+          '   ✦  AlizéOS 1.0.0',
+          `   OS        : AlizéOS (navigateur, sauvegarde v1)`,
+          `   Utilisateur: ${ctx.settings.userName}`,
+          `   Thème     : ${ctx.settings.theme} / ${getWallpaper(ctx.settings.wallpaper).label}`,
+          `   Fichiers  : ${counts.files} fichier(s), ${counts.dirs} dossier(s)`,
+          `   Stockage  : ${ctx.formatBytes(ctx.vfsSize())}`,
+          `   Sauvegarde auto : ${ctx.settings.autosave ? 'activée' : 'désactivée'}`
+        ].join('\n')
+      };
+    }
+  }
+};
+
+export function listCommands() {
+  return Object.keys(COMMANDS);
+}
+
+export function runCommand(line, ctx) {
+  const trimmed = line.trim();
+  if (trimmed === '') return { out: '' };
+  const args = splitArgs(trimmed);
+  const name = args.shift();
+  const cmd = COMMANDS[name];
+  if (!cmd) throw new TerminalError('COMMANDE_INCONNUE', `Commande inconnue : ${name} (essayez « help »)`);
+  return cmd.run(args, ctx);
+}
+
+export function promptLabel(ctx) {
+  const cwd = ctx.session.cwd === '/' ? '~' : '~' + ctx.session.cwd;
+  return `${ctx.settings.userName.toLowerCase().replace(/\s+/g, '')}@alizeos:${cwd}$`;
+}

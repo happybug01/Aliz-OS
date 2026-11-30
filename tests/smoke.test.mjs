@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+const CORE_MODULES = [
+  'src/core/vfs.js', 'src/core/save.js', 'src/core/settings.js', 'src/core/wm.js',
+  'src/core/calculator.js', 'src/core/terminal.js', 'src/core/apps.js', 'src/core/seed.js'
+];
+const UI_MODULES = [
+  'src/ui/storage.js', 'src/ui/toasts.js', 'src/ui/boot.js', 'src/ui/desktop.js', 'src/ui/taskbar.js',
+  'src/ui/startmenu.js', 'src/ui/windows.js', 'src/ui/saveui.js'
+];
+const APP_MODULES = [
+  'src/apps/files.js', 'src/apps/notepad.js', 'src/apps/terminal.js',
+  'src/apps/calculator.js', 'src/apps/settings.js', 'src/apps/about.js'
+];
+
+test('fumée : tous les modules du cœur s\'importent sans DOM', async () => {
+  for (const m of CORE_MODULES) {
+    const mod = await import(join(ROOT, m));
+    assert.ok(Object.keys(mod).length > 0, `${m} exporte quelque chose`);
+  }
+});
+
+test('fumée : les modules UI/apps s\'importent sans toucher au DOM à l\'import', async () => {
+  for (const m of [...UI_MODULES, ...APP_MODULES, 'src/main.js']) {
+    await import(join(ROOT, m));
+  }
+});
+
+test('index.html référence uniquement des fichiers qui existent', async () => {
+  const html = await readFile(join(ROOT, 'index.html'), 'utf8');
+  const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 5, 'plusieurs ressources référencées');
+  for (const ref of refs) {
+    await readFile(join(ROOT, ref.slice(2)), 'utf8');
+  }
+  assert.ok(html.includes('type="module"'), 'script module');
+  assert.ok(html.includes('lang="fr"'), 'lang fr');
+});
+
+test('chaque app du registre a un module UI correspondant', async () => {
+  const { APPS } = await import(join(ROOT, 'src/core/apps.js'));
+  for (const app of APPS) {
+    const mod = await import(join(ROOT, `src/apps/${app.id}.js`));
+    assert.equal(typeof mod.mount, 'function', `${app.id} exporte mount()`);
+  }
+});
+
+test('tous les fichiers de styles référencés existent et sont non vides', async () => {
+  const stylesDir = join(ROOT, 'styles');
+  const files = await readdir(stylesDir);
+  assert.ok(files.length >= 4);
+  for (const f of files) {
+    const content = await readFile(join(stylesDir, f), 'utf8');
+    assert.ok(content.length > 200, `${f} non vide`);
+  }
+});
+
+test('scripts/serve.mjs existe et n\'écoute que localhost', async () => {
+  const src = await readFile(join(ROOT, 'scripts/serve.mjs'), 'utf8');
+  assert.match(src, /127\.0\.0\.1/);
+  assert.doesNotMatch(src, /0\.0\.0\.0/);
+});
+
+test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
+  const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
+  const ids = APPS.map((a) => a.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const a of APPS) {
+    assert.ok(a.w >= 260 && a.h >= 180, `${a.id} taille >= minimum`);
+    assert.ok(a.icon && a.name);
+    assert.equal(getApp(a.id).id, a.id);
+    assert.equal(isValidAppId(a.id), true);
+  }
+  assert.equal(listApps().length, APPS.length);
+  assert.ok(APPS.some((a) => a.desktop), 'au moins une icône bureau');
+});

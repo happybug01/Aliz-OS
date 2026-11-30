@@ -1,0 +1,292 @@
+import { list, readFile, writeFile, mkdir, remove, rename, exists, stat, treeSize } from '../core/vfs.js';
+import { VfsError, joinPath } from '../core/vfs.js';
+import { formatBytes } from '../core/settings.js';
+import { downloadTextFile, readFileAsText } from '../ui/saveui.js';
+
+const PLACES = [
+  { path: '/Bureau', icon: '🖥️', label: 'Bureau' },
+  { path: '/Documents', icon: '📄', label: 'Documents' },
+  { path: '/Téléchargements', icon: '⬇️', label: 'Téléchargements' },
+  { path: '/Images', icon: '🖼️', label: 'Images' },
+  { path: '/', icon: '💽', label: 'Racine' }
+];
+
+const TEXT_EXT = /\.(txt|md|json|js|mjs|css|html|csv|log|xml|svg)$/i;
+
+export function mount(body, winCtx) {
+  const app = document.createElement('div');
+  app.className = 'app-files';
+  app.innerHTML = `
+    <aside class="fe-sidebar"></aside>
+    <div class="fe-main">
+      <div class="fe-toolbar">
+        <button class="fe-btn fe-up" title="Dossier parent">↑</button>
+        <div class="fe-crumbs"></div>
+        <span class="fe-spacer"></span>
+        <button class="fe-btn fe-newfile" title="Nouveau fichier">📄＋</button>
+        <button class="fe-btn fe-newdir" title="Nouveau dossier">📁＋</button>
+        <button class="fe-btn fe-rename" title="Renommer la sélection" disabled>✏️</button>
+        <button class="fe-btn fe-delete" title="Supprimer la sélection" disabled>🗑️</button>
+        <button class="fe-btn fe-download" title="Télécharger le fichier sélectionné" disabled>⬇️</button>
+        <button class="fe-btn fe-upload" title="Importer un fichier de cette machine">⬆️ Importer</button>
+        <button class="fe-btn fe-view" title="Changer de vue">▦</button>
+      </div>
+      <div class="fe-content" tabindex="0"></div>
+      <div class="fe-statusbar"><span class="fe-count"></span><span class="fe-size"></span></div>
+    </div>
+  `;
+  body.appendChild(app);
+
+  const sidebar = app.querySelector('.fe-sidebar');
+  const crumbs = app.querySelector('.fe-crumbs');
+  const content = app.querySelector('.fe-content');
+  const countEl = app.querySelector('.fe-count');
+  const sizeEl = app.querySelector('.fe-size');
+  const btnUp = app.querySelector('.fe-up');
+  const btnRename = app.querySelector('.fe-rename');
+  const btnDelete = app.querySelector('.fe-delete');
+  const btnDownload = app.querySelector('.fe-download');
+  const btnView = app.querySelector('.fe-view');
+
+  let cwd = '/Documents';
+  let selected = null;
+  let view = 'grid';
+
+  function renderSidebar() {
+    sidebar.innerHTML = '';
+    for (const place of PLACES) {
+      const b = document.createElement('button');
+      b.className = 'fe-place' + (place.path === cwd ? ' current' : '');
+      b.innerHTML = `<span>${place.icon}</span><span></span>`;
+      b.lastChild.textContent = place.label;
+      b.addEventListener('click', () => navigate(place.path));
+      sidebar.appendChild(b);
+    }
+  }
+
+  function renderCrumbs() {
+    crumbs.innerHTML = '';
+    const parts = cwd === '/' ? [] : cwd.split('/').filter(Boolean);
+    const root = document.createElement('button');
+    root.className = 'fe-crumb';
+    root.textContent = '💽 Racine';
+    root.addEventListener('click', () => navigate('/'));
+    crumbs.appendChild(root);
+    let acc = '';
+    for (const part of parts) {
+      acc += `/${part}`;
+      const b = document.createElement('button');
+      b.className = 'fe-crumb';
+      b.textContent = part;
+      const target = acc;
+      b.addEventListener('click', () => navigate(target));
+      crumbs.appendChild(b);
+      const sep = document.createElement('span');
+      sep.className = 'fe-crumb-sep';
+      sep.textContent = '›';
+      crumbs.appendChild(sep);
+    }
+  }
+
+  function refresh() {
+    renderSidebar();
+    renderCrumbs();
+    renderContent();
+  }
+
+  function navigate(path) {
+    try {
+      const node = stat(winCtx.vfs, path);
+      if (node.type !== 'dir') return;
+      cwd = path === '' ? '/' : path;
+      selected = null;
+      refresh();
+    } catch (err) {
+      if (err instanceof VfsError) winCtx.notify(err.message, 'error');
+    }
+  }
+
+  function iconFor(entry) {
+    if (entry.type === 'dir') return '📁';
+    if (/\.(png|jpg|jpeg|gif|svg|webp)$/i.test(entry.name)) return '🖼️';
+    if (/\.(mp3|wav|ogg)$/i.test(entry.name)) return '🎵';
+    if (/\.(zip|tar|gz)$/i.test(entry.name)) return '📦';
+    if (TEXT_EXT.test(entry.name)) return '📝';
+    return '📄';
+  }
+
+  function renderContent() {
+    content.innerHTML = '';
+    content.className = `fe-content fe-view-${view}`;
+    let entries = [];
+    try {
+      entries = list(winCtx.vfs, cwd);
+    } catch (err) {
+      if (err instanceof VfsError) winCtx.notify(err.message, 'error');
+    }
+    for (const entry of entries) {
+      const item = document.createElement('button');
+      item.className = `fe-item ${entry.type === 'dir' ? 'is-dir' : 'is-file'}` + (selected === entry.name ? ' selected' : '');
+      item.innerHTML = `<span class="fe-item-icon">${iconFor(entry)}</span><span class="fe-item-name"></span><span class="fe-item-meta">${entry.type === 'dir' ? 'dossier' : formatBytes(entry.size)}</span>`;
+      item.querySelector('.fe-item-name').textContent = entry.name;
+      item.addEventListener('click', () => {
+        selected = entry.name;
+        updateButtons();
+        renderContent();
+      });
+      item.addEventListener('dblclick', () => activate(entry));
+      content.appendChild(item);
+    }
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'fe-empty';
+      empty.textContent = 'Dossier vide';
+      content.appendChild(empty);
+    }
+    countEl.textContent = `${entries.length} élément${entries.length > 1 ? 's' : ''}`;
+    try {
+      sizeEl.textContent = `Total du disque virtuel : ${formatBytes(treeSize(winCtx.vfs))}`;
+    } catch {
+      sizeEl.textContent = '';
+    }
+    updateButtons();
+  }
+
+  function updateButtons() {
+    const has = selected !== null;
+    btnRename.disabled = !has;
+    btnDelete.disabled = !has;
+    let isFile = false;
+    try {
+      isFile = has && stat(winCtx.vfs, joinPath(cwd, selected)).type === 'file';
+    } catch {
+      isFile = false;
+    }
+    btnDownload.disabled = !isFile;
+  }
+
+  function activate(entry) {
+    const target = joinPath(cwd, entry.name);
+    if (entry.type === 'dir') {
+      navigate(target);
+    } else if (TEXT_EXT.test(entry.name)) {
+      winCtx.openApp('notepad', { file: target, title: entry.name });
+    } else {
+      try {
+        const content = readFile(winCtx.vfs, target);
+        winCtx.notify(`${entry.name} — ${formatBytes(content.length)}. Ouvrez-le dans le Bloc-notes pour du texte.`, 'info', 5200);
+      } catch (err) {
+        if (err instanceof VfsError) winCtx.notify(err.message, 'error');
+      }
+    }
+  }
+
+  btnUp.addEventListener('click', () => {
+    if (cwd === '/') return;
+    const parent = cwd.split('/').slice(0, -1).join('/') || '/';
+    navigate(parent);
+  });
+
+  app.querySelector('.fe-newfile').addEventListener('click', () => {
+    const name = window.prompt('Nom du nouveau fichier :', 'nouveau.txt');
+    if (!name || !name.trim()) return;
+    try {
+      writeFile(winCtx.vfs, joinPath(cwd, name.trim()), '');
+      winCtx.changed();
+      winCtx.notify(`Fichier créé : ${name.trim()}`, 'success');
+      refresh();
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+    }
+  });
+
+  app.querySelector('.fe-newdir').addEventListener('click', () => {
+    const name = window.prompt('Nom du nouveau dossier :', 'Nouveau dossier');
+    if (!name || !name.trim()) return;
+    try {
+      mkdir(winCtx.vfs, joinPath(cwd, name.trim()));
+      winCtx.changed();
+      winCtx.notify(`Dossier créé : ${name.trim()}`, 'success');
+      refresh();
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+    }
+  });
+
+  btnRename.addEventListener('click', () => {
+    if (!selected) return;
+    const name = window.prompt('Nouveau nom :', selected);
+    if (!name || !name.trim() || name.trim() === selected) return;
+    try {
+      rename(winCtx.vfs, joinPath(cwd, selected), joinPath(cwd, name.trim()));
+      winCtx.changed();
+      selected = name.trim();
+      winCtx.notify('Renommé ✔', 'success');
+      refresh();
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+    }
+  });
+
+  btnDelete.addEventListener('click', () => {
+    if (!selected) return;
+    const target = joinPath(cwd, selected);
+    if (!window.confirm(`Supprimer définitivement « ${target} » ?`)) return;
+    try {
+      remove(winCtx.vfs, target);
+      winCtx.changed();
+      selected = null;
+      winCtx.notify(`Supprimé : ${target}`, 'success');
+      refresh();
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+    }
+  });
+
+  btnDownload.addEventListener('click', () => {
+    if (!selected) return;
+    const target = joinPath(cwd, selected);
+    try {
+      const content = readFile(winCtx.vfs, target);
+      downloadTextFile(selected, content, 'text/plain');
+      winCtx.notify(`Téléchargé sur cette machine : ${selected}`, 'save');
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+    }
+  });
+
+  app.querySelector('.fe-upload').addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const text = await readFileAsText(file);
+        writeFile(winCtx.vfs, joinPath(cwd, file.name), text);
+        winCtx.changed();
+        winCtx.notify(`Importé dans ${cwd} : ${file.name}`, 'success');
+        refresh();
+      } catch (err) {
+        winCtx.notify(`Import impossible : ${err.message}`, 'error');
+      }
+    };
+    input.click();
+  });
+
+  btnView.addEventListener('click', () => {
+    view = view === 'grid' ? 'list' : 'grid';
+    btnView.textContent = view === 'grid' ? '▦' : '☰';
+    renderContent();
+  });
+
+  content.addEventListener('dblclick', (ev) => {
+    if (ev.target === content) {
+      selected = null;
+      renderContent();
+    }
+  });
+
+  refresh();
+  return () => {};
+}
