@@ -1,8 +1,8 @@
-import { createWm } from './core/wm.js';
-import { createSettings, setSetting as applySetting, getWallpaper } from './core/settings.js';
+import { createWm, switchDesktop as wmSwitchDesktop, closeWindow as wmCloseWindow, focusWindow as wmFocusWindow, listWindows } from './core/wm.js';
+import { createSettings, setSetting as applySetting, getWallpaper, resolveTheme, detectDeviceMode, formatClock } from './core/settings.js';
 import { seedVfs, OS_VERSION } from './core/seed.js';
 import { exportSave, importSave, SaveError } from './core/save.js';
-import { getApp, isValidAppId } from './core/apps.js';
+import { getApp, isValidAppId, listApps } from './core/apps.js';
 import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
 import { mountDesktop } from './ui/desktop.js';
@@ -10,9 +10,15 @@ import { mountTaskbar } from './ui/taskbar.js';
 import { mountStartMenu } from './ui/startmenu.js';
 import { mountWindows } from './ui/windows.js';
 import { mountToasts } from './ui/toasts.js';
+import { mountSpotlight } from './ui/spotlight.js';
 import { exportCurrentSave } from './ui/saveui.js';
+import { createClipboard, copyText } from './core/clipboard.js';
+import { addRecent } from './core/recent.js';
+import { matches, SHORTCUTS } from './core/shortcuts.js';
+import { verifyPin } from './core/pin.js';
+import { writeFile, mkdir, joinPath, exists } from './core/vfs.js';
 
-const TASKBAR_H = 52;
+const TASKBAR_H = () => (document.body.classList.contains('mobile') ? 64 : 52);
 
 function loadInitialState() {
   const raw = loadAutosave();
@@ -25,6 +31,16 @@ function loadInitialState() {
     }
   }
   return { settings: createSettings(), vfs: seedVfs(), fromSave: false };
+}
+
+function resolveDeviceMode(settings) {
+  const params = new URLSearchParams(location.search);
+  const force = params.get('device');
+  return detectDeviceMode(settings.deviceMode, {
+    force,
+    pointerCoarse: window.matchMedia && window.matchMedia('(pointer: coarse)').matches,
+    width: window.innerWidth
+  });
 }
 
 async function start() {
@@ -42,19 +58,30 @@ async function start() {
     vfs: initial.vfs,
     wm: createWm(),
     appOpts: {},
-    viewport: () => ({ w: window.innerWidth, h: Math.max(300, window.innerHeight - TASKBAR_H) }),
+    deviceMode: resolveDeviceMode(initial.settings),
+    bootAt: Date.now(),
+    clipboard: createClipboard(),
+    viewport: () => ({ w: window.innerWidth, h: Math.max(300, window.innerHeight - TASKBAR_H()) }),
     notify: () => {},
     openApp: () => {},
+    openFile: () => {},
     focusOrRestore: () => {},
+    closeWindow: () => {},
+    switchDesktop: () => {},
     toggleStartMenu: () => {},
+    toggleSpotlight: () => {},
     exportSaveNow: () => {},
     lock: () => {},
     restart: () => {},
     shutdown: () => {},
     resetSession: () => {},
     setSetting: () => {},
-    changed: () => {}
+    changed: () => {},
+    newFileOnDesktop: () => {},
+    newDirOnDesktop: () => {}
   };
+  ctx.deviceMode = resolveDeviceMode(ctx.settings);
+  document.body.classList.add(ctx.deviceMode === 'mobile' ? 'mobile' : 'desktop');
 
   let saveTimer = null;
   function persistNow() {
@@ -70,8 +97,23 @@ async function start() {
     saveTimer = setTimeout(persistNow, 400);
   };
 
+  let desktop, taskbar, startmenu, toasts, spotlight, windows;
+
+  function applyChrome() {
+    const theme = resolveTheme(ctx.settings);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.setProperty('--accent', ctx.settings.accent);
+    document.documentElement.style.fontSize = `${ctx.settings.uiScale * 16}px`;
+    document.body.classList.toggle('mobile', ctx.deviceMode === 'mobile');
+    document.body.classList.toggle('desktop', ctx.deviceMode === 'pc');
+    if (desktop) desktop.applyWallpaper();
+    if (taskbar) taskbar.refreshChrome();
+  }
+
   ctx.setSetting = (key, value) => {
     applySetting(ctx.settings, key, value);
+    if (key === 'deviceMode') ctx.deviceMode = resolveDeviceMode(ctx.settings);
+    if (key === 'dnd' && toasts) toasts.setDnd(ctx.settings.dnd);
     applyChrome();
     ctx.changed();
     if (startmenu) startmenu.refresh();
@@ -103,43 +145,94 @@ async function start() {
 
   ctx.lock = async () => {
     persistNow();
-    await showLockScreen(app, ctx.settings.userName);
+    await showLockScreen(app, ctx.settings.userName, {
+      pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
+      onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash)
+    });
   };
 
-  function applyChrome() {
-    document.documentElement.dataset.theme = ctx.settings.theme;
-    document.documentElement.style.setProperty('--accent', ctx.settings.accent);
-    if (desktop) desktop.applyWallpaper();
-  }
+  ctx.newFileOnDesktop = () => {
+    const name = window.prompt('Nom du fichier sur le Bureau :', 'note.txt');
+    if (!name || !name.trim()) return;
+    try {
+      writeFile(ctx.vfs, joinPath('/Bureau', name.trim()), '');
+      ctx.changed();
+      ctx.notify(`Fichier créé sur le Bureau : ${name.trim()}`, 'success');
+    } catch (err) {
+      ctx.notify(err.message, 'error');
+    }
+  };
 
-  await showLockScreen(app, ctx.settings.userName);
+  ctx.newDirOnDesktop = () => {
+    const name = window.prompt('Nom du dossier sur le Bureau :', 'Nouveau dossier');
+    if (!name || !name.trim()) return;
+    try {
+      mkdir(ctx.vfs, joinPath('/Bureau', name.trim()));
+      ctx.changed();
+      ctx.notify(`Dossier créé sur le Bureau : ${name.trim()}`, 'success');
+    } catch (err) {
+      ctx.notify(err.message, 'error');
+    }
+  };
 
-  const desktop = mountDesktop(ctx, app);
-  const taskbar = mountTaskbar(ctx, app);
-  const startmenu = mountStartMenu(ctx, app);
-  const toasts = mountToasts(app);
-  const windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
+  ctx.openFile = (path) => {
+    if (!exists(ctx.vfs, path)) {
+      toasts.notify(`Introuvable : ${path}`, 'error');
+      return;
+    }
+    const recent = { list: ctx.settings.recentFiles || [] };
+    addRecent(recent, path);
+    ctx.setSetting('recentFiles', recent.list);
+    if (/\.(txt|md|json|js|mjs|css|html|csv|log|xml|svg)$/i.test(path)) {
+      ctx.openApp('notepad', { file: path, title: path.split('/').pop() });
+    } else {
+      ctx.openApp('files');
+      toasts.notify(`${path} — ouvrez-le depuis l'Explorateur`, 'info', 5000);
+    }
+  };
 
+  await showLockScreen(app, ctx.settings.userName, {
+    pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
+    onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash)
+  });
+
+  desktop = mountDesktop(ctx, app);
+  taskbar = mountTaskbar(ctx, app);
+  startmenu = mountStartMenu(ctx, app);
+  toasts = mountToasts(app);
+  spotlight = mountSpotlight(ctx, app);
+  windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
+
+  ctx.notifications = toasts;
   ctx.notify = toasts.notify;
+  toasts.setDnd(ctx.settings.dnd);
+
   ctx.openApp = (appId, opts = {}) => {
     if (!isValidAppId(appId)) {
       toasts.notify(`Application inconnue : ${appId}`, 'error');
       return null;
     }
-    const app = getApp(appId);
-    toasts.notify(`${app.icon} ${app.name} ouvert${app.singleton ? '' : ''}`, 'info', 1800);
     return windows.open(appId, opts);
   };
   ctx.focusOrRestore = (id) => windows.focusOrRestore(id);
+  ctx.closeWindow = (id) => windows.close(id);
+  ctx.switchDesktop = (i) => {
+    wmSwitchDesktop(ctx.wm, i);
+    windows.sync();
+    taskbar.updateWindows();
+    taskbar.renderDesktops();
+  };
   ctx.toggleStartMenu = () => startmenu.toggle();
+  ctx.toggleSpotlight = () => spotlight.toggle();
 
   applyChrome();
   taskbar.updateWindows();
   taskbar.tick();
+
   if (initial.fromSave) {
     toasts.notify('Session précédente restaurée depuis la sauvegarde automatique 💾', 'save', 5200);
   } else {
-    toasts.notify(`Bienvenue dans AlizéOS ${OS_VERSION}, ${ctx.settings.userName} ✦`, 'info', 5200);
+    toasts.notify(`Bienvenue dans AlizéOS ${OS_VERSION}, ${ctx.settings.userName} ✦ — Ctrl+K pour tout chercher`, 'info', 6000);
   }
 
   window.addEventListener('resize', () => {
@@ -153,12 +246,67 @@ async function start() {
   });
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && startmenu.isOpen()) startmenu.close();
+    if (ev.key === 'Escape') {
+      if (startmenu.isOpen()) startmenu.close();
+      if (spotlight.isOpen()) spotlight.close();
+      return;
+    }
+    for (const [combo, action] of Object.entries(SHORTCUTS)) {
+      if (!matches(ev, combo)) continue;
+      const id = action.id;
+      if (id === 'startmenu') {
+        ev.preventDefault();
+        startmenu.toggle();
+      } else if (id === 'spotlight') {
+        ev.preventDefault();
+        spotlight.toggle();
+      } else if (id === 'close-window') {
+        if (ctx.wm.activeId !== null) {
+          ev.preventDefault();
+          windows.close(ctx.wm.activeId);
+        }
+      } else if (id === 'alt-tab' || id === 'alt-tab-back') {
+        ev.preventDefault();
+        const wins = listWindows(ctx.wm).filter((w) => w.state !== 'minimized' && w.desktop === ctx.wm.desktops.current);
+        if (wins.length < 2) break;
+        const idx = wins.findIndex((w) => w.id === ctx.wm.activeId);
+        const next = id === 'alt-tab' ? wins[(idx + 1) % wins.length] : wins[(idx - 1 + wins.length) % wins.length];
+        wmFocusWindow(ctx.wm, next.id);
+        windows.sync();
+      } else if (id.startsWith('desktop-')) {
+        ev.preventDefault();
+        ctx.switchDesktop(Number(id.split('-')[1]) - 1);
+      } else if (id === 'new-notepad') {
+        ev.preventDefault();
+        ctx.openApp('notepad');
+      } else if (id === 'save') {
+        ev.preventDefault();
+        ctx.exportSaveNow();
+      }
+      break;
+    }
   });
 
+  window.addEventListener('keydown', (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.startsWith('Arrow')) {
+      const active = ctx.wm.windows.find((w) => w.id === ctx.wm.activeId);
+      if (!active) return;
+      ev.preventDefault();
+      import('./core/wm.js').then(({ snapWindow }) => {
+        const zone = ev.key === 'ArrowLeft' ? 'left' : ev.key === 'ArrowRight' ? 'right' : 'max';
+        snapWindow(ctx.wm, active.id, zone, ctx.viewport());
+        windows.sync();
+      });
+    }
+  });
+
+  setInterval(() => {
+    if (ctx.settings.theme === 'auto') applyChrome();
+  }, 60000);
+
   if (new URLSearchParams(location.search).has('demo')) {
-    ctx.openApp('files');
-    setTimeout(() => ctx.openApp('terminal'), 350);
+    ctx.openApp('browser');
+    setTimeout(() => ctx.openApp('files'), 350);
     setTimeout(() => ctx.openApp('notepad', { file: '/Documents/Bienvenue.txt' }), 700);
   }
 }

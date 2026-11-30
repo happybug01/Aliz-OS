@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SettingsError, DEFAULT_SETTINGS, THEMES, WALLPAPERS, ACCENTS,
+  SettingsError, DEFAULT_SETTINGS, THEMES, WALLPAPERS, ACCENTS, UI_SCALES,
   createSettings, sanitizeSettings, setSetting, isValidTheme, isValidWallpaper,
-  getWallpaper, formatClock, formatDateLong, formatBytes
+  getWallpaper, formatClock, formatDateLong, formatBytes, resolveTheme,
+  detectDeviceMode, formatUptime
 } from '../src/core/settings.js';
 
 test('DEFAULT_SETTINGS est gelé et createSettings retourne les défauts', () => {
@@ -14,9 +15,46 @@ test('DEFAULT_SETTINGS est gelé et createSettings retourne les défauts', () =>
 });
 
 test('sanitizeSettings valide chaque champ et ignore les inconnus', () => {
-  const s = sanitizeSettings({ userName: '  Ada  ', theme: 'clair', wallpaper: 'ocean', accent: '#22d3ee', autosave: false, clock24h: false, hacker: true });
-  assert.deepEqual(s, { userName: 'Ada', theme: 'clair', wallpaper: 'ocean', accent: '#22d3ee', autosave: false, clock24h: false });
+  const s = sanitizeSettings({ userName: '  Ada  ', theme: 'clair', wallpaper: 'ocean', accent: '#22d3ee', autosave: false, clock24h: false, uiScale: 1.1, deviceMode: 'mobile', dnd: true, hacker: true });
+  assert.equal(s.userName, 'Ada');
+  assert.equal(s.theme, 'clair');
+  assert.equal(s.wallpaper, 'ocean');
+  assert.equal(s.accent, '#22d3ee');
+  assert.equal(s.autosave, false);
+  assert.equal(s.clock24h, false);
+  assert.equal(s.uiScale, 1.1);
+  assert.equal(s.deviceMode, 'mobile');
+  assert.equal(s.dnd, true);
+  assert.deepEqual(s.bookmarks, []);
+  assert.deepEqual(s.recentFiles, []);
   assert.throws(() => setSetting({}, 'inconnu', 1), (e) => e instanceof SettingsError && e.code === 'CLE_INCONNUE');
+});
+
+test('nouveaux réglages : thème auto, zoom, mode appareil, PIN, favoris, fond perso', () => {
+  assert.ok(THEMES.some((t) => t.id === 'auto'));
+  const auto = resolveTheme({ theme: 'auto' }, new Date(2026, 5, 15, 14, 0));
+  assert.equal(auto, 'clair', '14h → clair');
+  assert.equal(resolveTheme({ theme: 'auto' }, new Date(2026, 5, 15, 23, 0)), 'sombre', '23h → sombre');
+  assert.equal(resolveTheme({ theme: 'sombre' }, new Date(2026, 5, 15, 14, 0)), 'sombre');
+  const s = sanitizeSettings({ uiScale: 9, deviceMode: 'tablette', pinEnabled: true, pinHash: 'zzzz', bookmarks: [{ name: 'X', url: 'https://x.fr' }], recentFiles: ['/a.txt'], customWallpaper: 'data:image/png;base64,AAAA' });
+  assert.equal(s.uiScale, DEFAULT_SETTINGS.uiScale, 'zoom invalide → défaut');
+  assert.equal(s.deviceMode, 'auto', 'mode invalide → défaut');
+  assert.equal(s.pinEnabled, true);
+  assert.equal(s.pinHash, '', 'hash invalide rejeté');
+  assert.deepEqual(s.bookmarks, [{ name: 'X', url: 'https://x.fr' }]);
+  assert.deepEqual(s.recentFiles, ['/a.txt']);
+  assert.equal(s.customWallpaper, 'data:image/png;base64,AAAA');
+  assert.equal(sanitizeSettings({ customWallpaper: 'http://evil' }).customWallpaper, '');
+  assert.ok(WALLPAPERS.some((w) => w.id === 'custom'));
+  assert.ok(UI_SCALES.includes(1));
+  assert.deepEqual(detectDeviceMode('auto', { pointerCoarse: true, width: 1280 }), 'mobile');
+  assert.deepEqual(detectDeviceMode('auto', { pointerCoarse: false, width: 380 }), 'mobile');
+  assert.deepEqual(detectDeviceMode('auto', { pointerCoarse: false, width: 1280 }), 'pc');
+  assert.equal(detectDeviceMode('pc', { pointerCoarse: true }), 'pc', 'préférence explicite prioritaire');
+  assert.equal(detectDeviceMode('auto', { force: 'mobile' }), 'mobile');
+  assert.equal(formatUptime(0), '0s');
+  assert.equal(formatUptime(65000), '1m 05s');
+  assert.equal(formatUptime(3661000), '1h 01m 01s');
 });
 
 test('sanitizeSettings retombe sur les défauts pour les valeurs invalides', () => {

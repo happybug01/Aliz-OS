@@ -197,3 +197,187 @@ code, kbd {
 @media (prefers-reduced-motion: reduce) {
   .wallpaper { animation: none !important; }
 }
+
+/* ================= Version MOBILE (tactile) ================= */
+body.mobile {
+  --taskbar-h: 64px;
+}
+
+body.mobile .desktop-icons {
+  grid-template-columns: repeat(auto-fill, 108px);
+  grid-auto-rows: 108px;
+  top: 10px;
+  left: 10px;
+}
+
+body.mobile .desktop-icon-glyph {
+  font-size: 40px;
+}
+
+body.mobile .desktop-icon-label {
+  font-size: 12.5px;
+}
+
+body.mobile .taskbar {
+  padding: 0 8px;
+  gap: 6px;
+}
+
+body.mobile .taskbar-start,
+body.mobile .taskbar-search,
+body.mobile .taskbar-btn {
+  width: 46px;
+  height: 46px;
+  font-size: 19px;
+  border-radius: 12px;
+}
+
+body.mobile .desk-btn {
+  width: 30px;
+  height: 38px;
+  font-size: 13px;
+}
+
+body.mobile .task-btn {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+}
+
+body.mobile .task-btn-title {
+  display: none;
+}
+
+body.mobile .taskbar-save,
+body.mobile .taskbar-desktops {
+  display: none;
+}
+
+body.mobile .clock-time {
+  font-size: 14px;
+}
+
+body.mobile .clock-date {
+  font-size: 10px;
+}
+
+body.mobile .window {
+  border-radius: 0;
+}
+
+body.mobile .win-titlebar {
+  height: 46px;
+}
+
+body.mobile .win-btn {
+  width: 40px;
+  height: 32px;
+  font-size: 15px;
+}
+
+body.mobile .win-resize {
+  display: none;
+}
+
+body.mobile .startmenu {
+  left: 8px;
+  right: 8px;
+  width: auto;
+  bottom: calc(var(--taskbar-h) + 8px);
+  max-height: 62vh;
+  padding: 14px;
+}
+
+body.mobile .startmenu-grid {
+  grid-template-columns: 1fr;
+}
+
+body.mobile .sm-action {
+  min-width: 64px;
+}
+
+body.mobile .sm-action span:last-child {
+  display: none;
+}
+
+body.mobile .spotlight-overlay {
+  padding-top: 6vh;
+}
+
+body.mobile .spotlight {
+  width: calc(100vw - 24px);
+}
+
+body.mobile .toast-stack {
+  left: 12px;
+  right: 12px;
+  max-width: none;
+}
+
+body.mobile .lock-clock {
+  font-size: 64px;
+}
+
+body.mobile .lock-pin {
+  width: 200px;
+  height: 48px;
+  font-size: 22px;
+}
+
+.lock-pin-form {
+  margin-top: 18px;
+}
+
+.lock-pin {
+  width: 170px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 20px;
+  text-align: center;
+  letter-spacing: 0.3em;
+  outline: none;
+}
+
+.lock-pin:focus {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lock-pin-error {
+  margin-top: 8px;
+  color: #ff8a9a;
+  font-size: 13px;
+}
+
+/* Petits écrans : on adopte le mode mobile même sans tactile */
+@media (max-width: 820px) {
+  :root {
+    --taskbar-h: 64px;
+  }
+
+  .taskbar-save,
+  .taskbar-desktops,
+  .br-hint {
+    display: none;
+  }
+
+  .task-btn-title {
+    display: none;
+  }
+
+  .task-btn {
+    min-width: 44px;
+  }
+
+  .desktop-icons {
+    grid-template-columns: repeat(auto-fill, 100px);
+    grid-auto-rows: 100px;
+  }
+
+  .win-resize {
+    display: none;
+  }
+}

@@ -19,8 +19,9 @@ export function showBootScreen(container) {
   return overlay;
 }
 
-export function showLockScreen(container, userName) {
+export function showLockScreen(container, userName, opts = {}) {
   const overlay = el('div', 'lock-overlay');
+  const pinRequired = !!opts.pinRequired;
   overlay.innerHTML = `
     <div class="lock-clock"></div>
     <div class="lock-date"></div>
@@ -28,7 +29,13 @@ export function showLockScreen(container, userName) {
       <div class="lock-avatar"></div>
       <div class="lock-name"></div>
     </div>
-    <div class="lock-hint">Cliquez ou appuyez sur une touche pour déverrouiller</div>
+    ${pinRequired ? `
+      <form class="lock-pin-form">
+        <input class="lock-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Code à 4-8 chiffres" autocomplete="off" aria-label="Code de déverrouillage" />
+        <div class="lock-pin-error" hidden>Code incorrect</div>
+      </form>
+    ` : ''}
+    <div class="lock-hint">${pinRequired ? 'Entrez votre code pour déverrouiller' : 'Cliquez ou appuyez sur une touche pour déverrouiller'}</div>
   `;
   overlay.querySelector('.lock-name').textContent = userName;
   overlay.querySelector('.lock-avatar').textContent = (userName.trim()[0] || 'A').toUpperCase();
@@ -43,18 +50,49 @@ export function showLockScreen(container, userName) {
   const timer = setInterval(tick, 1000);
 
   return new Promise((resolve) => {
-    const unlock = () => {
+    let unlocked = false;
+    const finish = () => {
+      if (unlocked) return;
+      unlocked = true;
       clearInterval(timer);
-      overlay.removeEventListener('click', unlock);
-      window.removeEventListener('keydown', unlock);
+      overlay.removeEventListener('click', onUnlockClick);
+      window.removeEventListener('keydown', onKey);
       overlay.classList.add('lock-leave');
       setTimeout(() => {
         overlay.remove();
         resolve();
       }, 480);
     };
-    overlay.addEventListener('click', unlock);
-    window.addEventListener('keydown', unlock);
+    const tryPin = () => {
+      const input = overlay.querySelector('.lock-pin');
+      const errEl = overlay.querySelector('.lock-pin-error');
+      if (!input) return true;
+      const ok = opts.onVerify ? opts.onVerify(input.value) : true;
+      if (ok) return true;
+      errEl.hidden = false;
+      input.value = '';
+      input.focus();
+      return false;
+    };
+    const onUnlockClick = (ev) => {
+      if (pinRequired && ev.target.closest('.lock-pin-form')) return;
+      if (!pinRequired || tryPin()) finish();
+    };
+    const onKey = (ev) => {
+      if (pinRequired && ev.target.classList && ev.target.classList.contains('lock-pin')) return;
+      if (!pinRequired || tryPin()) finish();
+    };
+    if (pinRequired) {
+      const form = overlay.querySelector('.lock-pin-form');
+      const input = overlay.querySelector('.lock-pin');
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (tryPin()) finish();
+      });
+      setTimeout(() => input.focus(), 60);
+    }
+    overlay.addEventListener('click', onUnlockClick);
+    window.addEventListener('keydown', onKey);
   });
 }
 

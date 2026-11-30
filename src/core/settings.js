@@ -1,3 +1,6 @@
+import { sanitizeBookmarks } from './browser.js';
+import { sanitizeRecent } from './recent.js';
+
 export class SettingsError extends Error {
   constructor(code, message) {
     super(message);
@@ -8,7 +11,8 @@ export class SettingsError extends Error {
 
 export const THEMES = [
   { id: 'sombre', label: 'Sombre' },
-  { id: 'clair', label: 'Clair' }
+  { id: 'clair', label: 'Clair' },
+  { id: 'auto', label: 'Automatique (jour/nuit)' }
 ];
 
 export const WALLPAPERS = [
@@ -17,10 +21,14 @@ export const WALLPAPERS = [
   { id: 'ocean', label: 'Océan', className: 'wp-ocean' },
   { id: 'forest', label: 'Forêt', className: 'wp-forest' },
   { id: 'candy', label: 'Bonbon', className: 'wp-candy' },
-  { id: 'mono', label: 'Minuit', className: 'wp-mono' }
+  { id: 'mono', label: 'Minuit', className: 'wp-mono' },
+  { id: 'custom', label: 'Personnalisé', className: 'wp-custom' }
 ];
 
 export const ACCENTS = ['#7c6cff', '#22d3ee', '#f472b6', '#34d399', '#fbbf24', '#fb7185'];
+
+export const UI_SCALES = [0.9, 1, 1.1, 1.25];
+export const DEVICE_MODES = ['auto', 'pc', 'mobile'];
 
 export const DEFAULT_SETTINGS = Object.freeze({
   userName: 'Invité',
@@ -28,7 +36,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   wallpaper: 'alize',
   accent: '#7c6cff',
   autosave: true,
-  clock24h: true
+  clock24h: true,
+  uiScale: 1,
+  deviceMode: 'auto',
+  dnd: false,
+  pinEnabled: false,
+  pinSalt: '',
+  pinHash: '',
+  bookmarks: [],
+  recentFiles: [],
+  customWallpaper: ''
 });
 
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 40;
@@ -41,8 +58,16 @@ export function isValidWallpaper(v) {
   return WALLPAPERS.some((w) => w.id === v);
 }
 
+export function resolveTheme(settings, date = new Date()) {
+  if (settings.theme === 'auto') {
+    const h = date.getHours();
+    return h >= 7 && h < 20 ? 'clair' : 'sombre';
+  }
+  return settings.theme;
+}
+
 export function sanitizeSettings(input) {
-  const out = { ...DEFAULT_SETTINGS };
+  const out = { ...DEFAULT_SETTINGS, bookmarks: [], recentFiles: [] };
   if (!input || typeof input !== 'object') return out;
   if (isNonEmptyString(input.userName)) out.userName = input.userName.trim();
   if (isValidTheme(input.theme)) out.theme = input.theme;
@@ -50,6 +75,17 @@ export function sanitizeSettings(input) {
   if (typeof input.accent === 'string' && ACCENTS.includes(input.accent)) out.accent = input.accent;
   if (typeof input.autosave === 'boolean') out.autosave = input.autosave;
   if (typeof input.clock24h === 'boolean') out.clock24h = input.clock24h;
+  if (UI_SCALES.includes(input.uiScale)) out.uiScale = input.uiScale;
+  if (DEVICE_MODES.includes(input.deviceMode)) out.deviceMode = input.deviceMode;
+  if (typeof input.dnd === 'boolean') out.dnd = input.dnd;
+  if (typeof input.pinEnabled === 'boolean') out.pinEnabled = input.pinEnabled;
+  if (typeof input.pinSalt === 'string' && input.pinSalt.length <= 64) out.pinSalt = input.pinSalt;
+  if (typeof input.pinHash === 'string' && /^[0-9a-f]{32}$/.test(input.pinHash)) out.pinHash = input.pinHash;
+  out.bookmarks = sanitizeBookmarks(input.bookmarks);
+  out.recentFiles = sanitizeRecent(input.recentFiles);
+  if (typeof input.customWallpaper === 'string' && input.customWallpaper.startsWith('data:image/') && input.customWallpaper.length < 400000) {
+    out.customWallpaper = input.customWallpaper;
+  }
   return out;
 }
 
@@ -58,19 +94,24 @@ export function createSettings(overrides = {}) {
 }
 
 export function setSetting(settings, key, value) {
-  const next = sanitizeSettings({ ...settings, [key]: value });
   if (!(key in DEFAULT_SETTINGS)) {
     throw new SettingsError('CLE_INCONNUE', `Réglage inconnu : ${key}`);
   }
-  if (JSON.stringify(settings[key]) === JSON.stringify(next[key]) && key in settings) {
-    return settings;
-  }
+  const next = sanitizeSettings({ ...settings, [key]: value });
   Object.assign(settings, next);
   return settings;
 }
 
 export function getWallpaper(id) {
   return WALLPAPERS.find((w) => w.id === id) || WALLPAPERS[0];
+}
+
+export function detectDeviceMode(pref, env = {}) {
+  if (pref === 'pc' || pref === 'mobile') return pref;
+  if (env.force) return env.force;
+  const coarse = typeof env.pointerCoarse === 'boolean' ? env.pointerCoarse : false;
+  const width = typeof env.width === 'number' ? env.width : 1280;
+  return coarse || width < 820 ? 'mobile' : 'pc';
 }
 
 export function formatClock(date, clock24h = true) {
@@ -89,4 +130,13 @@ export function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} o`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+}
+
+export function formatUptime(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}h ${p(m)}m ${p(sec)}s` : m > 0 ? `${m}m ${p(sec)}s` : `${sec}s`;
 }

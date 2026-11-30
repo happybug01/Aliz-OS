@@ -1,5 +1,6 @@
 import { getApp } from '../core/apps.js';
 import * as wm from '../core/wm.js';
+import { visibleWindows } from '../core/wm.js';
 import * as filesApp from '../apps/files.js';
 import * as notepadApp from '../apps/notepad.js';
 import * as terminalApp from '../apps/terminal.js';
@@ -9,6 +10,8 @@ import * as trashApp from '../apps/trash.js';
 import * as minesApp from '../apps/mines.js';
 import * as clockApp from '../apps/clock.js';
 import * as galleryApp from '../apps/gallery.js';
+import * as browserApp from '../apps/browser.js';
+import * as moniteurApp from '../apps/moniteur.js';
 import * as aboutApp from '../apps/about.js';
 
 const LOADERS = {
@@ -21,6 +24,8 @@ const LOADERS = {
   mines: minesApp.mount,
   clock: clockApp.mount,
   gallery: galleryApp.mount,
+  browser: browserApp.mount,
+  moniteur: moniteurApp.mount,
   about: aboutApp.mount
 };
 
@@ -36,6 +41,7 @@ export function mountWindows(ctx, container, hooks = {}) {
   }
 
   function sync() {
+    const current = ctx.wm.desktops.current;
     for (const win of ctx.wm.windows) {
       let el = els.get(win.id);
       if (!el) {
@@ -52,6 +58,7 @@ export function mountWindows(ctx, container, hooks = {}) {
       el.classList.toggle('active', win.id === ctx.wm.activeId);
       el.classList.toggle('maximized', win.state === 'maximized');
       el.classList.toggle('minimized', win.state === 'minimized');
+      el.classList.toggle('other-desktop', win.desktop !== current);
       el.querySelector('.win-title').textContent = win.title;
       el.querySelector('.win-max').textContent = win.state === 'maximized' ? '❐' : '▢';
     }
@@ -145,7 +152,11 @@ export function mountWindows(ctx, container, hooks = {}) {
       const origX = win.x;
       const origY = win.y;
       handle.setPointerCapture(ev.pointerId);
+      let lastX = ev.clientX;
+      let lastY = ev.clientY;
       const move = (e) => {
+        lastX = e.clientX;
+        lastY = e.clientY;
         wm.moveWindow(ctx.wm, win.id, origX + e.clientX - startX, origY + e.clientY - startY, ctx.viewport());
         sync();
       };
@@ -153,6 +164,11 @@ export function mountWindows(ctx, container, hooks = {}) {
         handle.removeEventListener('pointermove', move);
         handle.removeEventListener('pointerup', up);
         handle.removeEventListener('pointercancel', up);
+        const zone = wm.detectSnapZone(lastX, lastY, ctx.viewport());
+        if (zone && ctx.deviceMode !== 'mobile') {
+          wm.snapWindow(ctx.wm, win.id, zone, ctx.viewport());
+          sync();
+        }
       };
       handle.addEventListener('pointermove', move);
       handle.addEventListener('pointerup', up);
@@ -199,9 +215,10 @@ export function mountWindows(ctx, container, hooks = {}) {
       ctx.appOpts = ctx.appOpts || {};
       ctx.appOpts[appId] = opts;
       const app = getApp(appId);
+      const mobile = ctx.deviceMode === 'mobile';
       const { win, reused } = wm.openWindow(
         ctx.wm,
-        { appId, title: opts.title || app.name, w: opts.w || app.w, h: opts.h || app.h, singleton: app.singleton },
+        { appId, title: opts.title || app.name, w: opts.w || app.w, h: opts.h || app.h, singleton: app.singleton, maximized: mobile && !opts.noMaximize },
         ctx.viewport()
       );
       sync();
@@ -222,6 +239,7 @@ export function mountWindows(ctx, container, hooks = {}) {
       sync();
     },
     sync,
+    visibleCount: () => visibleWindows(ctx.wm).length,
     closeAll() {
       for (const win of [...ctx.wm.windows]) wm.closeWindow(ctx.wm, win.id);
       sync();

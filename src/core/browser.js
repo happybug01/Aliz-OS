@@ -1,0 +1,92 @@
+export class BrowserError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'BrowserError';
+    this.code = code;
+  }
+}
+
+export const SEARCH_ENGINE = 'https://duckduckgo.com/html/?q=';
+export const HOME_URL = 'alizeos://start';
+
+const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+export function normalizeUrl(input) {
+  const raw = String(input || '').trim();
+  if (raw === '') throw new BrowserError('VIDE', 'Adresse vide');
+  if (raw.startsWith('alizeos://')) return { type: 'internal', url: raw };
+  if (URL_RE.test(raw)) {
+    const u = new URL(raw);
+    if (!/^https?:$/.test(u.protocol)) throw new BrowserError('PROTOCOLE', `Protocole non supporté : ${u.protocol}`);
+    return { type: 'url', url: u.toString() };
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(raw) || /^localhost(:\d+)?(\/.*)?$/.test(raw)) {
+    return { type: 'url', url: new URL(`http://${raw}`).toString() };
+  }
+  if (/^[^\s]+\.[^\s]{2,}(\/.*)?$/.test(raw)) {
+    return { type: 'url', url: new URL(`https://${raw}`).toString() };
+  }
+  return { type: 'search', url: SEARCH_ENGINE + encodeURIComponent(raw) };
+}
+
+export function createHistory() {
+  return { stack: [], index: -1 };
+}
+
+export function historyPush(h, url) {
+  h.stack = h.stack.slice(0, h.index + 1);
+  if (h.stack[h.stack.length - 1] !== url) h.stack.push(url);
+  if (h.stack.length > 100) h.stack.shift();
+  h.index = h.stack.length - 1;
+  return h;
+}
+
+export function historyBack(h) {
+  if (h.index <= 0) return null;
+  h.index -= 1;
+  return h.stack[h.index];
+}
+
+export function historyForward(h) {
+  if (h.index >= h.stack.length - 1) return null;
+  h.index += 1;
+  return h.stack[h.index];
+}
+
+export function historyCurrent(h) {
+  return h.index >= 0 ? h.stack[h.index] : null;
+}
+
+export function createBookmarks() {
+  return { list: [] };
+}
+
+export function addBookmark(bm, name, url) {
+  const n = String(name || '').trim() || url;
+  if (bm.list.some((b) => b.url === url)) return false;
+  bm.list.unshift({ name: n.slice(0, 80), url: String(url).slice(0, 2048) });
+  if (bm.list.length > 100) bm.list.length = 100;
+  return true;
+}
+
+export function removeBookmark(bm, url) {
+  const before = bm.list.length;
+  bm.list = bm.list.filter((b) => b.url !== url);
+  return bm.list.length !== before;
+}
+
+export function hasBookmark(bm, url) {
+  return bm.list.some((b) => b.url === url);
+}
+
+export function sanitizeBookmarks(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const b of input.slice(0, 100)) {
+    if (!b || typeof b.url !== 'string' || !/^https?:\/\//i.test(b.url) || seen.has(b.url)) continue;
+    seen.add(b.url);
+    out.push({ name: String(b.name || b.url).slice(0, 80), url: b.url.slice(0, 2048) });
+  }
+  return out;
+}

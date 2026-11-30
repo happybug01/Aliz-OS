@@ -1,8 +1,9 @@
-import { THEMES, WALLPAPERS, ACCENTS, formatBytes } from '../core/settings.js';
+import { THEMES, WALLPAPERS, ACCENTS, UI_SCALES, DEVICE_MODES, formatBytes } from '../core/settings.js';
 import { treeSize, countNodes } from '../core/vfs.js';
 import { pickSaveFile, importSaveFile } from '../ui/saveui.js';
 import { loadAutosave } from '../ui/storage.js';
 import { importSave } from '../core/save.js';
+import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -11,6 +12,7 @@ export function mount(body, winCtx) {
     <nav class="st-nav">
       <button data-tab="profil" class="st-tab active">👤 Profil</button>
       <button data-tab="apparence" class="st-tab">🎨 Apparence</button>
+      <button data-tab="securite" class="st-tab">🔐 Sécurité</button>
       <button data-tab="sauvegarde" class="st-tab">💾 Sauvegarde</button>
       <button data-tab="systeme" class="st-tab">🖥️ Système</button>
     </nav>
@@ -23,15 +25,33 @@ export function mount(body, winCtx) {
         </label>
         <p class="st-hint">Ce nom apparaît sur l'écran de verrouillage, dans le menu Démarrer et dans le terminal.</p>
       </section>
+      <section class="st-panel" data-panel="securite" hidden>
+        <h2>Sécurité</h2>
+        <label class="st-field st-toggle">
+          <span>Verrouillage par code (écran de verrouillage)</span>
+          <input class="st-pin-enabled" type="checkbox" />
+        </label>
+        <div class="st-actions st-pin-actions" hidden>
+          <button class="st-btn st-pin-set">🔑 Définir / changer le code</button>
+          <span class="st-hint">Le code (4 à 8 chiffres) est stocké uniquement sous forme de hash salé dans la sauvegarde.</span>
+        </div>
+        <label class="st-field st-toggle">
+          <span>Ne pas déranger (masque les notifications sauf erreurs)</span>
+          <input class="st-dnd" type="checkbox" />
+        </label>
+      </section>
       <section class="st-panel" data-panel="apparence" hidden>
         <h2>Apparence</h2>
         <div class="st-field"><span>Thème</span><div class="st-segmented st-themes"></div></div>
         <div class="st-field"><span>Fond d'écran</span><div class="st-wallpapers"></div></div>
         <div class="st-field"><span>Couleur d'accent</span><div class="st-accents"></div></div>
+        <div class="st-field"><span>Zoom de l'interface</span><div class="st-segmented st-scales"></div></div>
+        <div class="st-field"><span>Mode d'affichage (PC / mobile)</span><div class="st-segmented st-devices"></div></div>
         <label class="st-field st-toggle">
           <span>Horloge au format 24 h</span>
           <input class="st-clock24" type="checkbox" />
         </label>
+        <p class="st-hint">Le mode <strong>PC</strong> optimise clavier/souris (raccourcis, snap des fenêtres, aperçus au survol) ; le mode <strong>mobile</strong> agrandit les cibles tactiles et ouvre les fenêtres en plein écran. « Auto » détecte l'appareil (ou forcez avec <code>?device=pc</code> / <code>?device=mobile</code> dans l'URL).</p>
       </section>
       <section class="st-panel" data-panel="sauvegarde" hidden>
         <h2>Sauvegarde portable</h2>
@@ -126,6 +146,84 @@ export function mount(body, winCtx) {
   const clockToggle = app.querySelector('.st-clock24');
   clockToggle.checked = winCtx.settings.clock24h;
   clockToggle.addEventListener('change', () => winCtx.setSetting('clock24h', clockToggle.checked));
+
+  const scalesEl = app.querySelector('.st-scales');
+  for (const sc of UI_SCALES) {
+    const b = document.createElement('button');
+    b.className = 'st-seg' + (winCtx.settings.uiScale === sc ? ' active' : '');
+    b.textContent = `${Math.round(sc * 100)} %`;
+    b.addEventListener('click', () => {
+      winCtx.setSetting('uiScale', sc);
+      scalesEl.querySelectorAll('.st-seg').forEach((x) => x.classList.toggle('active', x === b));
+    });
+    scalesEl.appendChild(b);
+  }
+
+  const devicesEl = app.querySelector('.st-devices');
+  for (const d of DEVICE_MODES) {
+    const b = document.createElement('button');
+    b.className = 'st-seg' + (winCtx.settings.deviceMode === d ? ' active' : '');
+    b.textContent = d === 'auto' ? 'Auto' : d === 'pc' ? '💻 PC' : '📱 Mobile';
+    b.addEventListener('click', () => {
+      winCtx.setSetting('deviceMode', d);
+      devicesEl.querySelectorAll('.st-seg').forEach((x) => x.classList.toggle('active', x === b));
+      winCtx.notify(`Mode d'affichage : ${d === 'auto' ? 'automatique' : d}`, 'info', 3000);
+    });
+    devicesEl.appendChild(b);
+  }
+
+  const pinToggle = app.querySelector('.st-pin-enabled');
+  const pinActions = app.querySelector('.st-pin-actions');
+  pinToggle.checked = winCtx.settings.pinEnabled;
+  pinActions.hidden = !winCtx.settings.pinEnabled;
+  pinToggle.addEventListener('change', () => {
+    if (pinToggle.checked && !winCtx.settings.pinHash) {
+      const code = window.prompt('Choisissez un code de verrouillage (4 à 8 chiffres) :');
+      if (!code || !isValidPin(code)) {
+        winCtx.notify('Code invalide : 4 à 8 chiffres requis', 'error');
+        pinToggle.checked = false;
+        return;
+      }
+      const confirm = window.prompt('Confirmez le code :');
+      if (confirm !== code) {
+        winCtx.notify('Les codes ne correspondent pas', 'error');
+        pinToggle.checked = false;
+        return;
+      }
+      const salt = newSalt();
+      winCtx.setSetting('pinSalt', salt);
+      winCtx.setSetting('pinHash', hashPin(code, salt));
+      winCtx.setSetting('pinEnabled', true);
+      winCtx.notify('Code de verrouillage défini 🔐', 'success');
+    } else {
+      winCtx.setSetting('pinEnabled', pinToggle.checked);
+      if (!pinToggle.checked) {
+        winCtx.setSetting('pinHash', '');
+        winCtx.setSetting('pinSalt', '');
+      }
+    }
+    pinActions.hidden = !winCtx.settings.pinEnabled;
+  });
+  app.querySelector('.st-pin-set').addEventListener('click', () => {
+    const code = window.prompt('Nouveau code (4 à 8 chiffres) :');
+    if (!code || !isValidPin(code)) {
+      if (code !== null) winCtx.notify('Code invalide : 4 à 8 chiffres requis', 'error');
+      return;
+    }
+    const confirm = window.prompt('Confirmez le code :');
+    if (confirm !== code) {
+      winCtx.notify('Les codes ne correspondent pas', 'error');
+      return;
+    }
+    const salt = newSalt();
+    winCtx.setSetting('pinSalt', salt);
+    winCtx.setSetting('pinHash', hashPin(code, salt));
+    winCtx.notify('Code changé 🔐', 'success');
+  });
+
+  const dndToggle = app.querySelector('.st-dnd');
+  dndToggle.checked = winCtx.settings.dnd;
+  dndToggle.addEventListener('change', () => winCtx.setSetting('dnd', dndToggle.checked));
 
   const autosaveToggle = app.querySelector('.st-autosave');
   autosaveToggle.checked = winCtx.settings.autosave;

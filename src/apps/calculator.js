@@ -18,6 +18,7 @@ export function mount(body, winCtx) {
       <div class="calc-screen">0</div>
     </div>
     <div class="calc-keys"></div>
+    <div class="calc-log" aria-label="Historique des calculs"></div>
   `;
   body.appendChild(app);
   const screen = app.querySelector('.calc-screen');
@@ -26,6 +27,8 @@ export function mount(body, winCtx) {
 
   let expr = '';
   let lastResult = null;
+  const log = [];
+  const logEl = app.querySelector('.calc-log');
 
   function render() {
     screen.textContent = expr === '' ? (lastResult !== null ? formatResult(lastResult) : '0') : expr;
@@ -47,6 +50,9 @@ export function mount(body, winCtx) {
       try {
         const value = evaluate(expr);
         historyEl.textContent = `${expr} =`;
+        log.unshift({ expr, value });
+        if (log.length > 8) log.length = 8;
+        renderLog();
         expr = '';
         lastResult = value;
       } catch (err) {
@@ -66,6 +72,22 @@ export function mount(body, winCtx) {
       expr += key;
     }
     render();
+  }
+
+  function renderLog() {
+    logEl.innerHTML = '';
+    for (const item of log) {
+      const b = document.createElement('button');
+      b.className = 'calc-log-item';
+      b.textContent = `${item.expr} = ${formatResult(item.value)}`;
+      b.title = 'Réutiliser ce résultat';
+      b.addEventListener('click', () => {
+        expr = '';
+        lastResult = item.value;
+        render();
+      });
+      logEl.appendChild(b);
+    }
   }
 
   for (const key of KEYS) {

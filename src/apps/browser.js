@@ -1,0 +1,177 @@
+import { normalizeUrl, createHistory, historyPush, historyBack, historyForward, historyCurrent, addBookmark, removeBookmark, hasBookmark, HOME_URL } from '../core/browser.js';
+
+const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+h1{font-size:34px;margin:0}.star{color:#7c6cff}
+p{color:#9aa3c0;max-width:520px;line-height:1.5}
+form{display:flex;gap:8px;width:min(480px,90%)}input{flex:1;height:42px;border-radius:10px;border:1px solid #ffffff2e;background:#ffffff10;color:#fff;padding:0 14px;font-size:14px;outline:none}
+button{height:42px;border-radius:10px;border:none;background:#7c6cff;color:#fff;padding:0 18px;font-size:14px;cursor:pointer;font-weight:600}
+.links{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:560px}
+a{color:#c7cdea;background:#ffffff10;border:1px solid #ffffff1e;padding:8px 14px;border-radius:99px;text-decoration:none;font-size:13px}
+a:hover{background:#ffffff22}
+.small{font-size:12px;color:#5b6480}
+</style></head><body>
+<h1><span class="star">✦</span> AlizéOS <span style="font-size:16px;color:#9aa3c0">Navigateur</span></h1>
+<p>Page de démarrage d'AlizéOS. Tapez une adresse ou des mots-clés dans la barre d'adresse, ou choisissez un raccourci :</p>
+<form id="f"><input id="q" placeholder="Rechercher sur le web…" autofocus><button>Chercher</button></form>
+<div class="links">
+<a href="https://fr.wikipedia.org" data-nav>Wikipédia</a>
+<a href="https://developer.mozilla.org" data-nav>MDN</a>
+<a href="https://github.com" data-nav>GitHub</a>
+<a href="https://news.ycombinator.com" data-nav>Hacker News</a>
+<a href="https://www.radiofrance.fr" data-nav>Radio France</a>
+<a href="https://openstreetmap.org" data-nav>OpenStreetMap</a>
+</div>
+<div class="small">Astuce : Ctrl+K recherche dans tout AlizéOS (apps + fichiers)</div>
+<script>
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)parent.postMessage({type:'alizeos-nav',url:q},'*')});
+document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();parent.postMessage({type:'alizeos-nav',url:a.getAttribute('href')},'*')}));
+</script></body></html>`;
+
+export function mount(body, winCtx, opts = {}) {
+  const app = document.createElement('div');
+  app.className = 'app-browser';
+  app.innerHTML = `
+    <div class="br-toolbar">
+      <button class="br-btn br-back" title="Retour">←</button>
+      <button class="br-btn br-fwd" title="Avant">→</button>
+      <button class="br-btn br-reload" title="Recharger">↻</button>
+      <button class="br-btn br-home" title="Page de démarrage">🏠</button>
+      <input class="br-address" type="text" spellcheck="false" placeholder="Adresse ou recherche…" aria-label="Adresse" />
+      <button class="br-btn br-star" title="Ajouter aux favoris">☆</button>
+      <button class="br-btn br-ext" title="Ouvrir dans un nouvel onglet du navigateur hôte">↗</button>
+    </div>
+    <div class="br-bookmarks"></div>
+    <div class="br-view"><iframe class="br-frame" title="Contenu web" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe>
+      <div class="br-blocked" hidden>Ce site refuse d'être affiché dans un cadre (X-Frame-Options). Utilisez ↗ pour l'ouvrir dans un onglet.</div>
+    </div>
+    <div class="br-status"><span class="br-url"></span><span class="br-hint">Certains sites bloquent l'intégration → bouton ↗</span></div>
+  `;
+  body.appendChild(app);
+
+  const frame = app.querySelector('.br-frame');
+  const address = app.querySelector('.br-address');
+  const backBtn = app.querySelector('.br-back');
+  const fwdBtn = app.querySelector('.br-fwd');
+  const reloadBtn = app.querySelector('.br-reload');
+  const homeBtn = app.querySelector('.br-home');
+  const starBtn = app.querySelector('.br-star');
+  const extBtn = app.querySelector('.br-ext');
+  const bookmarksEl = app.querySelector('.br-bookmarks');
+  const urlEl = app.querySelector('.br-url');
+  const blockedEl = app.querySelector('.br-blocked');
+
+  const history = createHistory();
+  let current = HOME_URL;
+
+  function bookmarks() {
+    return winCtx.settings.bookmarks || [];
+  }
+
+  function go(input) {
+    let res;
+    try {
+      res = normalizeUrl(input);
+    } catch (err) {
+      winCtx.notify(err.message, 'error');
+      return;
+    }
+    load(res.type === 'internal' ? HOME_URL : res.url, true);
+  }
+
+  function load(url, push = true) {
+    current = url;
+    if (push) historyPush(history, url);
+    if (url === HOME_URL) {
+      frame.srcdoc = HOME_SRCDOC;
+    } else {
+      frame.src = url;
+    }
+    address.value = url === HOME_URL ? 'alizeos://start' : url;
+    urlEl.textContent = url === HOME_URL ? 'Page de démarrage AlizéOS' : url;
+    starBtn.textContent = hasBookmark({ list: bookmarks() }, url) ? '★' : '☆';
+    backBtn.disabled = history.index <= 0;
+    fwdBtn.disabled = history.index >= history.stack.length - 1;
+    renderBookmarks();
+  }
+
+  function renderBookmarks() {
+    bookmarksEl.innerHTML = '';
+    const bms = bookmarks();
+    if (bms.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'br-bm-hint';
+      hint.textContent = 'Favoris : cliquez sur ☆ pour ajouter la page courante';
+      bookmarksEl.appendChild(hint);
+      return;
+    }
+    for (const b of bms) {
+      const chip = document.createElement('button');
+      chip.className = 'br-bm';
+      chip.textContent = b.name;
+      chip.title = b.url;
+      chip.addEventListener('click', () => load(b.url));
+      chip.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        if (removeBookmark({ list: winCtx.settings.bookmarks }, b.url)) {
+          winCtx.setSetting('bookmarks', winCtx.settings.bookmarks.filter((x) => x.url !== b.url));
+          winCtx.notify(`Favori supprimé : ${b.name}`, 'info');
+        }
+      });
+      bookmarksEl.appendChild(chip);
+    }
+  }
+
+  address.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      go(address.value);
+    }
+    ev.stopPropagation();
+  });
+  backBtn.addEventListener('click', () => {
+    const url = historyBack(history);
+    if (url) load(url, false);
+  });
+  fwdBtn.addEventListener('click', () => {
+    const url = historyForward(history);
+    if (url) load(url, false);
+  });
+  reloadBtn.addEventListener('click', () => load(current, false));
+  homeBtn.addEventListener('click', () => load(HOME_URL));
+  starBtn.addEventListener('click', () => {
+    if (current === HOME_URL) {
+      winCtx.notify('La page de démarrage ne va pas dans les favoris', 'info');
+      return;
+    }
+    const bms = bookmarks();
+    if (hasBookmark({ list: bms }, current)) {
+      winCtx.setSetting('bookmarks', bms.filter((x) => x.url !== current));
+      winCtx.notify('Favori supprimé', 'info');
+    } else {
+      const name = window.prompt('Nom du favori :', address.value.replace(/^https?:\/\//, '').split('/')[0]);
+      if (name === null) return;
+      addBookmark({ list: bms }, name || current, current);
+      winCtx.setSetting('bookmarks', [...bms]);
+      winCtx.notify(`Favori ajouté : ${name || current}`, 'success');
+    }
+    starBtn.textContent = hasBookmark({ list: bookmarks() }, current) ? '★' : '☆';
+    renderBookmarks();
+  });
+  extBtn.addEventListener('click', () => {
+    if (current !== HOME_URL) window.open(current, '_blank', 'noopener');
+  });
+
+  window.addEventListener('message', onMsg);
+  function onMsg(ev) {
+    if (ev.data && ev.data.type === 'alizeos-nav') go(ev.data.url);
+  }
+
+  frame.addEventListener('load', () => {
+    blockedEl.hidden = true;
+  });
+
+  load(opts.url || HOME_URL);
+
+  return () => window.removeEventListener('message', onMsg);
+}

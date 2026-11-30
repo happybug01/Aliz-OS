@@ -9,8 +9,10 @@ export class WmError extends Error {
 export const MIN_W = 260;
 export const MIN_H = 180;
 
+export const DESKTOP_COUNT = 4;
+
 export function createWm() {
-  return { windows: [], nextId: 1, zTop: 0, activeId: null };
+  return { windows: [], nextId: 1, zTop: 0, activeId: null, desktops: { count: DESKTOP_COUNT, current: 0 } };
 }
 
 function get(wm, id) {
@@ -42,8 +44,17 @@ export function openWindow(wm, spec, viewport) {
     h,
     prev: null,
     state: 'normal',
-    z: 0
+    z: 0,
+    desktop: wm.desktops.current
   };
+  if (spec.maximized) {
+    win.prev = { x: win.x, y: win.y, w: win.w, h: win.h };
+    win.state = 'maximized';
+    win.x = 0;
+    win.y = 0;
+    win.w = vw;
+    win.h = vh;
+  }
   wm.windows.push(win);
   focusWindow(wm, win.id);
   return { win, reused: false };
@@ -130,4 +141,59 @@ export function setTitle(wm, id, title) {
   const win = get(wm, id);
   win.title = String(title);
   return win;
+}
+
+export function switchDesktop(wm, index) {
+  const i = Math.max(0, Math.min(wm.desktops.count - 1, index));
+  wm.desktops.current = i;
+  const visible = visibleWindows(wm).filter((w) => w.state !== 'minimized');
+  const next = visible.sort((a, b) => b.z - a.z)[0] || null;
+  wm.activeId = next ? next.id : null;
+  return i;
+}
+
+export function moveWindowToDesktop(wm, id, desktopIndex) {
+  const win = get(wm, id);
+  win.desktop = Math.max(0, Math.min(wm.desktops.count - 1, desktopIndex));
+  if (win.desktop !== wm.desktops.current && wm.activeId === id) {
+    const visible = visibleWindows(wm).filter((w) => w.state !== 'minimized');
+    const next = visible.sort((a, b) => b.z - a.z)[0] || null;
+    wm.activeId = next ? next.id : null;
+  }
+  return win;
+}
+
+export function visibleWindows(wm) {
+  return wm.windows.filter((w) => w.desktop === wm.desktops.current);
+}
+
+export const SNAP_ZONES = ['left', 'right', 'top', 'max'];
+
+export function snapWindow(wm, id, zone, viewport) {
+  const win = get(wm, id);
+  const vw = viewport ? viewport.w : 1024;
+  const vh = viewport ? viewport.h : 640;
+  win.state = 'normal';
+  win.prev = null;
+  if (zone === 'left') {
+    Object.assign(win, { x: 0, y: 0, w: Math.floor(vw / 2), h: vh });
+  } else if (zone === 'right') {
+    Object.assign(win, { x: Math.floor(vw / 2), y: 0, w: Math.ceil(vw / 2), h: vh });
+  } else if (zone === 'top' || zone === 'max') {
+    Object.assign(win, { x: 0, y: 0, w: vw, h: vh });
+    win.state = 'maximized';
+  } else {
+    throw new WmError('ZONE_INCONNUE', `Zone de snap inconnue : ${zone}`);
+  }
+  focusWindow(wm, id);
+  return win;
+}
+
+export function detectSnapZone(x, y, viewport) {
+  const vw = viewport ? viewport.w : 1024;
+  const edge = 10;
+  if (y <= edge) return 'max';
+  if (x <= edge) return 'left';
+  if (x >= vw - edge) return 'right';
+  return null;
 }

@@ -1,4 +1,5 @@
-import { createSession, runCommand, promptLabel, TerminalError } from '../core/terminal.js';
+import { createSession, runCommand, promptLabel, TerminalError, listCommands, resolvePath } from '../core/terminal.js';
+import { list } from '../core/vfs.js';
 import { countNodes, treeSize } from '../core/vfs.js';
 import { formatBytes } from '../core/settings.js';
 import { VfsError } from '../core/vfs.js';
@@ -94,9 +95,38 @@ export function mount(body, winCtx) {
     } else if (ev.key === 'l' && ev.ctrlKey) {
       ev.preventDefault();
       output.innerHTML = '';
+    } else if (ev.key === 'Tab') {
+      ev.preventDefault();
+      complete();
     }
     ev.stopPropagation();
   });
+
+  function complete() {
+    const line = input.value;
+    const parts = line.split(/\s+/);
+    const last = parts[parts.length - 1] || '';
+    const isCmd = parts.length === 1 && !line.endsWith(' ');
+    if (isCmd) {
+      const matches = listCommands().filter((c) => c.startsWith(last));
+      if (matches.length === 1) input.value = matches[0] + ' ';
+      else if (matches.length > 1) print(matches.join('  '), 'term-dim');
+      return;
+    }
+    try {
+      const base = resolvePath(termCtx.session, last.includes('/') ? last.slice(0, last.lastIndexOf('/') + 1) || '/' : '');
+      const frag = last.split('/').pop();
+      const entries = list(termCtx.vfs, base === '' ? '/' : base).filter((e) => e.name.startsWith(frag) && !e.name.startsWith('.'));
+      if (entries.length === 1) {
+        const prefix = last.includes('/') ? last.slice(0, last.lastIndexOf('/') + 1) : '';
+        input.value = parts.slice(0, -1).concat(prefix + entries[0].name + (entries[0].type === 'dir' ? '/' : '')).join(' ');
+      } else if (entries.length > 1) {
+        print(entries.map((e) => e.name + (e.type === 'dir' ? '/' : '')).join('  '), 'term-dim');
+      }
+    } catch {
+      /* dossier illisible : on ignore */
+    }
+  }
 
   app.addEventListener('pointerdown', () => input.focus());
 

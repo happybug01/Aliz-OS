@@ -1,7 +1,8 @@
 import { listDesktopApps } from '../core/apps.js';
 import { getWallpaper } from '../core/settings.js';
-import { writeFile, joinPath } from '../core/vfs.js';
+import { writeFile, joinPath, mkdir } from '../core/vfs.js';
 import { readFileAsText } from './saveui.js';
+import { showContextMenu, closeContextMenu } from './contextmenu.js';
 
 export function mountDesktop(ctx, container) {
   const wallpaper = document.createElement('div');
@@ -12,7 +13,16 @@ export function mountDesktop(ctx, container) {
   container.appendChild(icons);
 
   function applyWallpaper() {
-    wallpaper.className = `wallpaper ${getWallpaper(ctx.settings.wallpaper).className}`;
+    const wp = getWallpaper(ctx.settings.wallpaper);
+    wallpaper.className = `wallpaper ${wp.className}`;
+    if (wp.id === 'custom' && ctx.settings.customWallpaper) {
+      wallpaper.style.backgroundImage = `url("${ctx.settings.customWallpaper}")`;
+      wallpaper.style.backgroundSize = 'cover';
+      wallpaper.style.backgroundPosition = 'center';
+    } else {
+      wallpaper.style.backgroundImage = '';
+      wallpaper.style.backgroundSize = '';
+    }
   }
 
   function renderIcons() {
@@ -29,12 +39,52 @@ export function mountDesktop(ctx, container) {
         btn.classList.add('selected');
       });
       btn.addEventListener('dblclick', () => ctx.openApp(app.id));
+      if (ctx.deviceMode === 'mobile') {
+        btn.addEventListener('click', () => ctx.openApp(app.id));
+      }
       btn.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') ctx.openApp(app.id);
       });
+      btn.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        showContextMenu(ev.clientX, ev.clientY, [
+          { icon: '▶️', label: `Ouvrir ${app.name}`, action: () => ctx.openApp(app.id) }
+        ]);
+      });
+      let pressTimer = null;
+      btn.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType !== 'touch') return;
+        pressTimer = setTimeout(() => {
+          showContextMenu(ev.clientX, ev.clientY, [
+            { icon: '▶️', label: `Ouvrir ${app.name}`, action: () => ctx.openApp(app.id) }
+          ]);
+        }, 550);
+      });
+      btn.addEventListener('pointerup', () => clearTimeout(pressTimer));
+      btn.addEventListener('pointercancel', () => clearTimeout(pressTimer));
+      btn.addEventListener('pointermove', () => clearTimeout(pressTimer));
       icons.appendChild(btn);
     }
   }
+
+  container.addEventListener('contextmenu', (ev) => {
+    if (ev.target === wallpaper || ev.target === icons) {
+      ev.preventDefault();
+      showContextMenu(ev.clientX, ev.clientY, [
+        { icon: '📄', label: 'Nouveau fichier', action: () => ctx.newFileOnDesktop() },
+        { icon: '📁', label: 'Nouveau dossier', action: () => ctx.newDirOnDesktop() },
+        '-',
+        { icon: '🖼️', label: 'Changer le fond d\'écran…', action: () => ctx.openApp('gallery') },
+        { icon: '🔍', label: 'Recherche universelle', action: () => ctx.toggleSpotlight() },
+        { icon: '💾', label: 'Télécharger la sauvegarde', action: () => ctx.exportSaveNow() },
+        '-',
+        { icon: '⚙️', label: 'Paramètres', action: () => ctx.openApp('settings') }
+      ]);
+    }
+  });
+
+  container.addEventListener('pointerdown', () => closeContextMenu());
 
   function dismissSelection(ev) {
     if (ev.target === icons || ev.target === wallpaper) {

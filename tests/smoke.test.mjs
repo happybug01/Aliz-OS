@@ -9,16 +9,20 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CORE_MODULES = [
   'src/core/vfs.js', 'src/core/save.js', 'src/core/settings.js', 'src/core/wm.js',
   'src/core/calculator.js', 'src/core/terminal.js', 'src/core/apps.js', 'src/core/seed.js',
-  'src/core/trash.js', 'src/core/mines.js', 'src/core/clock.js'
+  'src/core/trash.js', 'src/core/mines.js', 'src/core/clock.js',
+  'src/core/browser.js', 'src/core/clipboard.js', 'src/core/search.js', 'src/core/shortcuts.js',
+  'src/core/pin.js', 'src/core/markdown.js', 'src/core/timezones.js', 'src/core/recent.js',
+  'src/core/filequery.js'
 ];
 const UI_MODULES = [
   'src/ui/storage.js', 'src/ui/toasts.js', 'src/ui/boot.js', 'src/ui/desktop.js', 'src/ui/taskbar.js',
-  'src/ui/startmenu.js', 'src/ui/windows.js', 'src/ui/saveui.js'
+  'src/ui/startmenu.js', 'src/ui/windows.js', 'src/ui/saveui.js', 'src/ui/spotlight.js', 'src/ui/contextmenu.js'
 ];
 const APP_MODULES = [
   'src/apps/files.js', 'src/apps/notepad.js', 'src/apps/terminal.js',
   'src/apps/calculator.js', 'src/apps/settings.js', 'src/apps/about.js',
-  'src/apps/trash.js', 'src/apps/mines.js', 'src/apps/clock.js', 'src/apps/gallery.js'
+  'src/apps/trash.js', 'src/apps/mines.js', 'src/apps/clock.js', 'src/apps/gallery.js',
+  'src/apps/browser.js', 'src/apps/moniteur.js'
 ];
 
 test('fumée : tous les modules du cœur s\'importent sans DOM', async () => {

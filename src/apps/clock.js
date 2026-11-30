@@ -1,4 +1,5 @@
 import { formatClock } from '../core/settings.js';
+import { ZONES, formatInZone, zoneLabel } from '../core/timezones.js';
 import {
   createStopwatch, toggleStopwatch, resetStopwatch, stopwatchValue,
   createCountdown, startCountdown, pauseCountdown, resetCountdown, tickCountdown,
@@ -13,6 +14,7 @@ export function mount(body, winCtx) {
       <button class="ck-tab active" data-tab="horloge">🕐 Horloge</button>
       <button class="ck-tab" data-tab="chrono">⏱ Chronomètre</button>
       <button class="ck-tab" data-tab="minuteur">⏳ Minuteur</button>
+      <button class="ck-tab" data-tab="monde">🌍 Monde</button>
     </nav>
     <div class="ck-panels">
       <section class="ck-panel" data-panel="horloge">
@@ -25,6 +27,9 @@ export function mount(body, winCtx) {
           <button class="st-btn primary ck-chrono-toggle">▶ Démarrer</button>
           <button class="st-btn ck-chrono-reset">↺ Réinitialiser</button>
         </div>
+      </section>
+      <section class="ck-panel ck-monde" data-panel="monde" hidden>
+        <div class="ck-worldlist"></div>
       </section>
       <section class="ck-panel" data-panel="minuteur" hidden>
         <div class="ck-set">
@@ -51,10 +56,21 @@ export function mount(body, winCtx) {
 
   const bigClock = app.querySelector('.ck-big');
   const dateEl = app.querySelector('.ck-date');
+  const worldEl = app.querySelector('.ck-worldlist');
+  for (const z of ZONES) {
+    const row = document.createElement('div');
+    row.className = 'ck-world';
+    row.innerHTML = `<span class="ck-world-city"></span><span class="ck-world-time" data-tz="${z.id}"></span>`;
+    row.querySelector('.ck-world-city').textContent = z.label;
+    worldEl.appendChild(row);
+  }
   const clockTimer = setInterval(() => {
     const now = new Date();
     bigClock.textContent = formatClock(now, winCtx.settings.clock24h).slice(0, 5);
     dateEl.textContent = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    worldEl.querySelectorAll('.ck-world-time').forEach((el2) => {
+      el2.textContent = formatInZone(now, el2.dataset.tz, winCtx.settings.clock24h);
+    });
   }, 250);
   clockTimer.unref?.();
 

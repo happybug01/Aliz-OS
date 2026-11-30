@@ -3,6 +3,7 @@ import { VfsError, joinPath } from '../core/vfs.js';
 import { moveToTrash, purgeTrash, TRASH_DIR } from '../core/trash.js';
 import { formatBytes } from '../core/settings.js';
 import { downloadTextFile, readFileAsText } from '../ui/saveui.js';
+import { filterEntries, sortEntries } from '../core/filequery.js';
 
 const PLACES = [
   { path: '/Bureau', icon: '🖥️', label: 'Bureau' },
@@ -32,6 +33,15 @@ export function mount(body, winCtx) {
         <button class="fe-btn fe-download" title="Télécharger le fichier sélectionné" disabled>⬇️</button>
         <button class="fe-btn fe-upload" title="Importer un fichier de cette machine">⬆️ Importer</button>
         <button class="fe-btn fe-view" title="Changer de vue">▦</button>
+        <select class="fe-sort" title="Trier par">
+          <option value="name">Nom</option>
+          <option value="size">Taille</option>
+          <option value="date">Date</option>
+          <option value="type">Type</option>
+        </select>
+        <button class="fe-btn fe-sortdir" title="Ordre croissant/décroissant">↑</button>
+        <button class="fe-btn fe-hidden" title="Afficher/masquer les fichiers cachés">👁</button>
+        <input class="fe-filter" type="search" placeholder="Filtrer…" aria-label="Filtrer les fichiers" />
       </div>
       <div class="fe-content" tabindex="0"></div>
       <div class="fe-statusbar"><span class="fe-count"></span><span class="fe-size"></span></div>
@@ -53,21 +63,51 @@ export function mount(body, winCtx) {
   let cwd = '/Documents';
   let selected = null;
   let view = 'grid';
+  let sortKey = 'name';
+  let sortAsc = true;
+  let showHidden = false;
+  let filterQ = '';
+  let viewRecent = false;
 
   function renderSidebar() {
     sidebar.innerHTML = '';
     for (const place of PLACES) {
       const b = document.createElement('button');
-      b.className = 'fe-place' + (place.path === cwd ? ' current' : '');
+      b.className = 'fe-place' + (!viewRecent && place.path === cwd ? ' current' : '');
       b.innerHTML = `<span>${place.icon}</span><span></span>`;
       b.lastChild.textContent = place.label;
-      b.addEventListener('click', () => navigate(place.path));
+      b.addEventListener('click', () => {
+        viewRecent = false;
+        navigate(place.path);
+      });
+      sidebar.appendChild(b);
+    }
+    const recents = winCtx.settings.recentFiles || [];
+    if (recents.length > 0) {
+      const sep = document.createElement('div');
+      sep.className = 'fe-sep';
+      sidebar.appendChild(sep);
+      const b = document.createElement('button');
+      b.className = 'fe-place' + (viewRecent ? ' current' : '');
+      b.innerHTML = '<span>⏱</span><span>Récents</span>';
+      b.addEventListener('click', () => {
+        viewRecent = true;
+        selected = null;
+        refresh();
+      });
       sidebar.appendChild(b);
     }
   }
 
   function renderCrumbs() {
     crumbs.innerHTML = '';
+    if (viewRecent) {
+      const r = document.createElement('button');
+      r.className = 'fe-crumb';
+      r.textContent = '⏱ Fichiers récents';
+      crumbs.appendChild(r);
+      return;
+    }
     const parts = cwd === '/' ? [] : cwd.split('/').filter(Boolean);
     const root = document.createElement('button');
     root.className = 'fe-crumb';
@@ -120,12 +160,40 @@ export function mount(body, winCtx) {
   function renderContent() {
     content.innerHTML = '';
     content.className = `fe-content fe-view-${view}`;
+    if (viewRecent) {
+      const recents = (winCtx.settings.recentFiles || []).filter((p) => exists(winCtx.vfs, p));
+      for (const p of recents) {
+        const item = document.createElement('button');
+        item.className = 'fe-item is-file';
+        item.innerHTML = `<span class="fe-item-icon">📄</span><span class="fe-item-name"></span><span class="fe-item-meta"></span>`;
+        item.querySelector('.fe-item-name').textContent = p.split('/').pop();
+        item.querySelector('.fe-item-meta').textContent = p;
+        item.addEventListener('dblclick', () => winCtx.openFile(p));
+        item.addEventListener('click', () => {
+          selected = p;
+          winCtx.openFile(p);
+        });
+        content.appendChild(item);
+      }
+      if (recents.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'fe-empty';
+        empty.textContent = 'Aucun fichier récent';
+        content.appendChild(empty);
+      }
+      countEl.textContent = `${recents.length} récent(s)`;
+      sizeEl.textContent = '';
+      updateButtons();
+      return;
+    }
     let entries = [];
     try {
       entries = list(winCtx.vfs, cwd);
     } catch (err) {
       if (err instanceof VfsError) winCtx.notify(err.message, 'error');
     }
+    if (!showHidden) entries = entries.filter((e) => !e.name.startsWith('.'));
+    entries = sortEntries(filterEntries(entries, filterQ), sortKey, sortAsc);
     for (const entry of entries) {
       const item = document.createElement('button');
       item.className = `fe-item ${entry.type === 'dir' ? 'is-dir' : 'is-file'}` + (selected === entry.name ? ' selected' : '');
@@ -287,6 +355,30 @@ export function mount(body, winCtx) {
     btnView.textContent = view === 'grid' ? '▦' : '☰';
     renderContent();
   });
+
+  const sortSel = app.querySelector('.fe-sort');
+  const sortDirBtn = app.querySelector('.fe-sortdir');
+  const hiddenBtn = app.querySelector('.fe-hidden');
+  const filterInput = app.querySelector('.fe-filter');
+  sortSel.addEventListener('change', () => {
+    sortKey = sortSel.value;
+    renderContent();
+  });
+  sortDirBtn.addEventListener('click', () => {
+    sortAsc = !sortAsc;
+    sortDirBtn.textContent = sortAsc ? '↑' : '↓';
+    renderContent();
+  });
+  hiddenBtn.addEventListener('click', () => {
+    showHidden = !showHidden;
+    hiddenBtn.classList.toggle('active', showHidden);
+    renderContent();
+  });
+  filterInput.addEventListener('input', () => {
+    filterQ = filterInput.value;
+    renderContent();
+  });
+  filterInput.addEventListener('keydown', (ev) => ev.stopPropagation());
 
   content.addEventListener('dblclick', (ev) => {
     if (ev.target === content) {

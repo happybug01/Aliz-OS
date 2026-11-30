@@ -1,8 +1,8 @@
 # ✦ AlizéOS
 
-**Un système d'exploitation complet dans votre navigateur** — bureau, fenêtres, applications, système de fichiers virtuel — avec un vrai système de **sauvegarde portable** : téléchargez un fichier `.alizeos.json`, ouvrez-le sur une autre machine, et retrouvez tout votre bureau, vos fichiers et vos réglages.
+> **Ce n'est pas une maquette d'interface.** AlizéOS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
-Zéro dépendance, zéro build : du HTML/CSS/JS en modules ES natifs, servi statiquement.
+Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
@@ -10,73 +10,87 @@ Zéro dépendance, zéro build : du HTML/CSS/JS en modules ES natifs, servi stat
 
 (Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 
-## Lancer en local
+## 🖥️ Deux versions : PC et mobile
 
-```bash
-npm start          # puis ouvrir http://127.0.0.1:8080  (?demo ouvre 3 apps directement)
-# ou n'importe quel serveur statique : python3 -m http.server, nginx, GitHub Pages…
-```
+- **Version PC** (clavier/souris) : raccourcis globaux (`Ctrl+Espace`, `Ctrl+K`, `Alt+Tab`, `Ctrl+W`, `Ctrl+Shift+Flèches` pour aimanter), aperçus des fenêtres au survol de la barre des tâches, menus contextuels au clic droit, 4 bureaux virtuels (`Ctrl+1..4`), snap des fenêtres en tirant vers les bords.
+- **Version mobile** (tactile) : grandes cibles tactiles, fenêtres en plein écran, simple toucher pour ouvrir, appui long pour le menu contextuel, barre des tâches élargie.
+- Détection automatique (pointeur tactile / largeur d'écran), forcable via `?device=pc` ou `?device=mobile` dans l'URL, ou dans **Paramètres → Apparence → Mode d'affichage** (Auto / PC / Mobile).
 
-## Tests
-
-```bash
-npm test           # node --test  (aucune dépendance, Node >= 20) — 87 tests
-```
-
-## Sauvegarde / restauration
-
-- **Télécharger une sauvegarde** : menu Démarrer → 💾 Sauvegarder, ou Paramètres → Sauvegarde. Un fichier `alizeos-sauvegarde-YYYYMMDD-HHMMSS.alizeos.json` est téléchargé. Il contient tout : système de fichiers (corbeille comprise), réglages, thème, fond d'écran, nom d'utilisateur.
-- **Restaurer** : sur n'importe quelle machine, Paramètres → Sauvegarde → « Restaurer une sauvegarde » → choisissez le fichier. La page se recharge et tout est de retour.
-- Le fichier est **versionné** (`version: 1`) et **signé par une empreinte** (checksum FNV-1a sur JSON canonique) : un fichier modifié ou corrompu est rejeté avec un code d'erreur explicite.
-- **Sauvegarde automatique** dans `localStorage` à chaque changement (désactivable dans Paramètres).
-
-## Applications (10)
+## 🧰 Applications (12)
 
 | App | Description |
 | --- | --- |
-| 📁 Explorateur | VFS : créer, renommer, corbeille, télécharger un fichier, importer (bouton **ou glisser-déposer** dans la fenêtre) |
-| 🗑️ Corbeille | Restaurer / supprimer définitivement / vider (index des chemins d'origine conservé dans les sauvegardes) |
-| 📝 Bloc-notes | Éditeur branché sur le VFS (`Ctrl+S` pour enregistrer) |
-| ⌨️ Terminal | `help`, `ls`, `cd`, `cat`, `echo >`, `mkdir`, `rm` (corbeille, `rm -f` = définitif), `trash`, `restore`, `purge`, `open <app>`, `theme`, `wallpaper`, `save`, `alizefetch`… |
-| 🧮 Calculatrice | Évaluateur d'expressions sûr (pas d'`eval`) : priorité, parenthèses, `^`, `%`, unaires |
-| 💣 Démineur | 3 niveaux, premier clic toujours sûr, drapeaux (clic droit), flood fill, chrono |
-| ⏱️ Horloge | Horloge, chronomètre et minuteur |
-| 🖼️ Galerie | Aperçu des 6 fonds d'écran, applique celui qu'on clique |
-| ⚙️ Paramètres | Profil, thème sombre/clair, fond d'écran, accent, sauvegarde, réinitialisation |
+| 🌐 **Navigateur** | Vrai navigateur intégré : barre d'adresse (URL ou recherche), historique avant/arrière, rechargement, favoris (clic droit = supprimer), page de démarrage AlizéOS, ouverture externe ↗ |
+| 📁 Explorateur | VFS : créer, renommer, corbeille, télécharger, importer (bouton **ou glisser-déposer**), **tri (nom/taille/date/type)**, **filtre en direct**, fichiers cachés, **fichiers récents** |
+| 🗑️ Corbeille | Restaurer / supprimer définitivement / vider (index des origines conservé dans les sauvegardes) |
+| 📝 Bloc-notes | `Ctrl+S`, `Ctrl+F` recherche, compteur caractères/mots/lignes, **aperçu Markdown** |
+| ⌨️ Terminal | `help`, `ls`, `cd`, `cat`, `echo >`, `mkdir`, `rm` (corbeille, `rm -f` définitif), `trash`, `restore`, `purge`, `open`, `theme`, `wallpaper`, `save`, `alizefetch`, **autocomplétion Tab**, historique ↑↓ |
+| 🧮 Calculatrice | Parseur sans `eval` (priorité, parenthèses, `^`, `%`), **historique cliquable**, clavier |
+| 💣 Démineur | 3 niveaux, 1er clic sûr, drapeaux (clic droit), flood fill, chrono |
+| ⏱️ Horloge | Horloge, chronomètre, minuteur, **horloges mondiales (10 fuseaux)** |
+| 🖼️ Galerie | 6 fonds procéduraux + **fond personnalisé importé** (image → dataURL) |
+| 📊 Moniteur | Uptime, fenêtres/processus cliquables, disque virtuel, corbeille, favoris, mode d'affichage |
+| ⚙️ Paramètres | Profil, thèmes (sombre/clair/**auto jour-nuit**), zoom 90–125 %, **mode PC/mobile**, accent, **code de verrouillage (hash salé)**, ne pas déranger, sauvegarde, réinitialisation |
 | ℹ️ À propos | Version, raccourcis, crédits |
 
-Fichiers déposés **sur le bureau** → enregistrés dans `/Téléchargements`.
+## ✨ 20+ fonctions système
+
+1. Écran de démarrage + **verrouillage (code PIN optionnel, hash salé)** + écran d'extinction
+2. Gestionnaire de fenêtres : déplacer, redimensionner (3 poignées), réduire, agrandir, z-order, `Ctrl+W`
+3. **4 bureaux virtuels** (`Ctrl+1..4`, boutons dans la barre des tâches)
+4. **Snap** des fenêtres (bords à la souris, `Ctrl+Shift+←/→/↑`)
+5. **Alt+Tab** entre fenêtres ; aperçus au survol dans la barre des tâches
+6. **Spotlight / recherche universelle** (`Ctrl+K`) : apps + fichiers + récents
+7. **Centre de notifications** (🔔) avec historique + badge + **Ne pas déranger** (🔕)
+8. Menu Démarrer avec recherche d'apps + actions (sauvegarder, verrouiller, redémarrer, éteindre)
+9. **Sauvegarde rapide 💾** dans la barre des tâches (`Ctrl+Alt+S`)
+10. Menu contextuel du bureau (clic droit / appui long mobile) : nouveau fichier/dossier, fond d'écran, recherche, sauvegarde, paramètres
+11. Glisser-déposer de fichiers réels (bureau → `/Téléchargements`, explorateur → dossier courant)
+12. Corbeille avec restauration et vidage
+13. Presse-papiers partagé (historique) entre applications
+14. Fichiers récents (ouverts via spotlight/explorateur)
+15. Explorateur : tri, filtre, fichiers cachés, vues grille/liste
+16. Bloc-notes : recherche, compteur de mots, aperçu Markdown sécurisé (échappement XSS)
+17. Terminal : autocomplétion Tab (commandes + chemins), historique, `Ctrl+L`
+18. Navigateur : historique, favoris, page de démarrage, recherche intégrée
+19. **Sauvegarde portable signée** : `.alizeos.json` versionné + checksum, restauration sur toute machine, autosave `localStorage`
+20. Moniteur d'activité (processus, disque, uptime, mode)
+21. Thème **automatique jour/nuit**, zoom d'interface 90–125 %, 6 fonds d'écran animés + fond perso
+22. Horloges mondiales, chronomètre, minuteur
+23. Démineur complet (3 niveaux)
+24. Deux versions d'interface : **PC clavier/souris** et **mobile tactile** (auto-détection + réglage + `?device=`)
+
+## 💾 Sauvegarde / restauration
+
+- Menu Démarrer → 💾 (ou barre des tâches) télécharge `alizeos-sauvegarde-YYYYMMDD-HHMMSS.alizeos.json` : **fichiers + corbeille + favoris + récents + tous les réglages** (y compris le hash du code de verrouillage).
+- Sur une autre machine : Paramètres → Sauvegarde → « Restaurer une sauvegarde » → tout revient à l'identique.
+- Fichier **versionné** (`version: 1`) et **signé par empreinte** (FNV-1a sur JSON canonique) : modifié/corrompu → rejeté avec code d'erreur explicite.
+
+## 🧪 Tests
+
+```bash
+npm test    # node --test, zéro dépendance — 120+ tests
+```
+
+Cœurs purs testés sous Node : VFS, corbeille, sauvegarde (checksum, versions), fenêtres (bureaux, snap), calculatrice, démineur (graine déterministe), horloge, navigateur (URL/historique/favoris), presse-papiers, recherche, raccourcis, PIN, markdown (anti-XSS), fuseaux, récents, requêtes fichiers, réglages + fumée (tous les modules importés sans DOM) + intégration « machine A → export → machine B ».
+
+## 🚀 Lancer en local
+
+```bash
+npm start    # http://127.0.0.1:8080  (?demo ouvre 3 apps ; ?device=mobile force la version tactile)
+```
 
 ## Architecture
 
 ```
-index.html            point d'entrée (chemins relatifs → compatible sous-dossier Pages)
-styles/               thèmes, bureau, fenêtres, apps (CSS pur, fonds d'écran procéduraux)
-src/core/             logique PURE (aucun DOM) → testée sous Node
-  vfs.js              système de fichiers virtuel
-  trash.js            corbeille (index JSON des origines, restaurable)
-  save.js             format de sauvegarde versionné + checksum + export/import
-  settings.js         réglages validés + thèmes/fonds d'écran
-  wm.js               gestionnaire de fenêtres (état pur)
-  calculator.js       parseur/évaluateur d'expressions
-  mines.js            logique du démineur (pur, testé avec graine déterministe)
-  clock.js            chronomètre/minuteur (pur)
-  terminal.js         moteur de commandes du terminal
-  apps.js             registre des applications
-  seed.js             contenu initial du disque virtuel
-src/ui/               couche DOM : boot/lock, bureau, barre des tâches, menu, fenêtres, toasts, sauvegarde
-src/apps/             montage des applications dans les fenêtres
-src/main.js           amorçage et câblage
-scripts/serve.mjs     serveur statique local (127.0.0.1 uniquement)
-.github/workflows/    déploiement GitHub Pages (source « GitHub Actions »)
-tests/                87 tests : unitaires + fumée + intégration « machine A → machine B »
+index.html            entrée (chemins relatifs → compatible sous-dossier Pages)
+styles/               thèmes, bureau, fenêtres, apps, version mobile (CSS pur)
+src/core/             logique PURE (aucun DOM) → testée sous Node (18 modules)
+src/ui/               DOM : boot/lock, bureau, barre des tâches, menu, fenêtres, toasts,
+                      spotlight, menu contextuel, sauvegarde
+src/apps/             12 applications
+src/main.js           amorçage : détection PC/mobile, raccourcis globaux, câblage
+scripts/serve.mjs     serveur statique 127.0.0.1 uniquement
+.github/workflows/    déploiement auto GitHub Pages
+tests/                node:test
 ```
-
-Les modules `core/` n'accèdent jamais au DOM ; les modules `ui/` et `apps/` ne touchent au DOM que dans leurs fonctions d'initialisation (test de fumée inclus).
-
-## Raccourcis
-
-- `Ctrl + S` : enregistrer dans le Bloc-notes
-- `Échap` : fermer le menu Démarrer
-- Double-clic sur la barre de titre : agrandir / restaurer
-- Clic droit dans le Démineur : poser un drapeau

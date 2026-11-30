@@ -8,6 +8,8 @@ export const APPS = Object.freeze([
   { id: 'mines', name: 'Démineur', icon: '💣', w: 420, h: 520, singleton: false, desktop: true, hint: 'Le classique jeu du démineur' },
   { id: 'clock', name: 'Horloge', icon: '⏱️', w: 420, h: 480, singleton: false, desktop: true, hint: 'Horloge, chronomètre et minuteur' },
   { id: 'gallery', name: 'Galerie', icon: '🖼️', w: 640, h: 460, singleton: true, desktop: true, hint: 'Choisissez votre fond d\'écran' },
+  { id: 'browser', name: 'Navigateur', icon: '🌐', w: 920, h: 620, singleton: true, desktop: true, hint: 'Navigateur web intégré : historique, favoris, page de démarrage' },
+  { id: 'moniteur', name: 'Moniteur', icon: '📊', w: 600, h: 500, singleton: true, desktop: false, hint: 'Activité du système : fenêtres, disque, uptime' },
   { id: 'about', name: 'À propos', icon: 'ℹ️', w: 440, h: 380, singleton: true, desktop: false, hint: 'Informations sur AlizéOS' }
 ]);
 

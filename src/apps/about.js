@@ -1,32 +1,32 @@
 import { OS_VERSION } from '../core/seed.js';
+import { shortcutList } from '../core/shortcuts.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
   app.className = 'app-about';
+  const shortcuts = shortcutList()
+    .map((s) => `<li><kbd>${s.combo.replace(/\+/g, '</kbd>+<kbd>')}</kbd> ${s.desc}</li>`)
+    .join('');
   app.innerHTML = `
     <div class="about-hero">
       <div class="about-logo">✦</div>
       <div class="about-name">AlizéOS</div>
-      <div class="about-version">version ${OS_VERSION}</div>
+      <div class="about-version">version ${OS_VERSION} — système d'exploitation navigateur</div>
     </div>
-    <p class="about-desc">Un système d'exploitation complet dans votre navigateur : bureau, fenêtres, applications et système de fichiers virtuel.</p>
+    <p class="about-desc"><strong>Ce n'est pas une maquette d'interface.</strong> AlizéOS est un véritable système d'exploitation exécuté par votre navigateur : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, processus applicatifs, verrouillage, bureaux virtuels — et une <strong>sauvegarde d'état complète</strong> exportable dans un seul fichier.</p>
     <div class="about-save">
       <strong>Sauvegarde portable :</strong> menu Démarrer → 💾 Sauvegarder télécharge un fichier
-      <code>.alizeos.json</code>. Sur n'importe quelle autre machine, restaurez-le dans
-      Paramètres → Sauvegarde et retrouvez tout votre bureau.
+      <code>.alizeos.json</code> (versionné + signé par empreinte). Sur n'importe quelle autre machine,
+      Paramètres → Sauvegarde → Restaurer, et tout votre système revient exactement comme laissé.
     </div>
     <div class="about-shortcuts">
-      <h3>Raccourcis</h3>
-      <ul>
-        <li><kbd>Ctrl</kbd>+<kbd>S</kbd> enregistrer dans le Bloc-notes</li>
-        <li><kbd>Échap</kbd> fermer le menu Démarrer</li>
-        <li>Double-clic barre de titre : agrandir / restaurer</li>
-      </ul>
+      <h3>Raccourcis clavier (mode PC)</h3>
+      <ul>${shortcuts}</ul>
     </div>
     <div class="about-actions">
       <button class="st-btn primary about-save">💾 Télécharger la sauvegarde</button>
     </div>
-    <p class="about-credits">Conçu avec des modules ES natifs, zéro dépendance — tests : <code>npm test</code>.</p>
+    <p class="about-credits">Modules ES natifs, zéro dépendance — tests : <code>npm test</code>.</p>
   `;
   body.appendChild(app);
   app.querySelector('.about-save').addEventListener('click', () => winCtx.exportSaveNow());
