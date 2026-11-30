@@ -38,6 +38,15 @@ test('fumée : les modules UI/apps s\'importent sans toucher au DOM à l\'import
   }
 });
 
+test('service worker : sw.js existe, enregistré par index.html, stratégie network-first', async () => {
+  const html = await readFile(join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes("serviceWorker.register('./sw.js')"), 'enregistrement SW dans index.html');
+  const sw = await readFile(join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("cache: 'no-store'"), 'network-first (anti-cache)');
+  assert.ok(sw.includes('caches.match'), 'fallback cache hors-ligne');
+  assert.ok(sw.includes('alizeos-v'), 'cache versionné');
+});
+
 test('index.html référence uniquement des fichiers qui existent', async () => {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
   const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);

@@ -19,6 +19,11 @@
         AlizéOS a besoin de JavaScript pour fonctionner. Activez JavaScript dans votre navigateur.
       </div>
     </noscript>
+    <script>
+      if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      }
+    </script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
