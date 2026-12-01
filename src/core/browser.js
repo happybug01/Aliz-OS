@@ -66,6 +66,29 @@ export function normalizeUrl(input) {
   return { type: 'search', url: SEARCH_ENGINE + encodeURIComponent(raw) };
 }
 
+export function youtubeEmbedUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  let id = null;
+  if (host === 'youtu.be') {
+    id = u.pathname.split('/')[1] || null;
+  } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else {
+      const m = u.pathname.match(/^\/(embed|shorts|live|v)\/([\w-]+)/);
+      if (m) id = m[2];
+    }
+  }
+  if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
+  return `https://www.youtube-nocookie.com/embed/${id}`;
+}
+
 export function tabHost(url) {
   try {
     const u = new URL(url);

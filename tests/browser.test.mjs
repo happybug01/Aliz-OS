@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -79,6 +79,22 @@ test('favoris : ajout sans doublon, suppression, sanitize', () => {
 test('readerUrl : préfixe lecteur framable (r.jina.ai renvoie text/plain sans X-Frame-Options)', () => {
   assert.equal(readerUrl('https://example.com/a'), 'https://r.jina.ai/https://example.com/a');
   assert.ok(READER_PREFIX.startsWith('https://r.jina.ai/'));
+});
+
+test('youtubeEmbedUrl : watch/shorts/youtu.be → embed framable (youtube-nocookie, sans X-Frame-Options — vérifié)', () => {
+  const E = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ';
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), E);
+  assert.equal(youtubeEmbedUrl('https://youtube.com/watch?v=dQw4w9WgXcQ&t=42s'), E);
+  assert.equal(youtubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ'), E);
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/shorts/aqz-KE-bpKQ'), 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ');
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/embed/dQw4w9WgXcQ'), E);
+  assert.equal(youtubeEmbedUrl('https://m.youtube.com/watch?v=dQw4w9WgXcQ'), E);
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/'), null, 'page d\'accueil : pas d\'embed → lecteur/onglet');
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/feed/subscriptions'), null);
+  assert.equal(youtubeEmbedUrl('https://example.com/watch?v=abcdefgh'), null);
+  assert.equal(youtubeEmbedUrl('alizeos://start'), null);
+  assert.equal(youtubeEmbedUrl('https://youtu.be/'), null);
+  assert.equal(youtubeEmbedUrl('https://www.youtube.com/watch?v=x'), null, 'id trop court rejeté');
 });
 
 test('HOME_URL interne', () => {

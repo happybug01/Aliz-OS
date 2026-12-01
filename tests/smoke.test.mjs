@@ -178,6 +178,14 @@ test('navigateur : sites X-Frame-Options lus DANS l\'OS par défaut (mode lectur
   assert.ok(st.includes("blockedMode: 'reader'"), 'réglage par défaut : lecteur dans l\'OS');
 });
 
+test('navigateur : les vidéos YouTube jouent DANS l\'OS (embed youtube-nocookie, sans X-Frame-Options)', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('youtubeEmbedUrl(url)'), 'les liens watch/shorts/youtu.be sont convertis en embed avant la branche bloquée');
+  assert.ok(app.includes('frame.src = yt || url'), 'le cadre charge l\'embed framable directement');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('youtube-nocookie.com/embed/'), 'embed privacy-enhanced (vérifié : 200, ni XFO ni frame-ancestors)');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

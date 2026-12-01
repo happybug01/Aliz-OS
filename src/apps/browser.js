@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -74,7 +74,7 @@ export function mount(body, winCtx, opts = {}) {
         </div>
       </div>
     </div>
-    <div class="br-status"><span class="br-url"></span><span class="br-reader" hidden>📖 mode lecture (contenu via r.jina.ai)</span><span class="br-hint">Certains sites bloquent les cadres → lecteur intégré ou ↗</span></div>
+    <div class="br-status"><span class="br-url"></span><button class="br-reader" hidden title="Le contenu est lu via r.jina.ai — cliquez pour ouvrir le site dans un nouvel onglet ↗">📖 mode lecture (r.jina.ai) · ↗</button><span class="br-hint">Certains sites bloquent les cadres → lecteur intégré ou ↗</span></div>
   `;
   body.appendChild(app);
 
@@ -146,7 +146,7 @@ export function mount(body, winCtx, opts = {}) {
       frame.srcdoc = HOME_SRCDOC;
       loadingEl.hidden = true;
       blockedEl.hidden = true;
-    } else if (!forceFrame && isFramingBlocked(url)) {
+    } else if (!forceFrame && !youtubeEmbedUrl(url) && isFramingBlocked(url)) {
       blockedByList = true;
       frame.removeAttribute('srcdoc');
       frame.removeAttribute('src');
@@ -167,12 +167,13 @@ export function mount(body, winCtx, opts = {}) {
         showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors).');
       }
     } else {
+      const yt = youtubeEmbedUrl(url);
       frame.removeAttribute('srcdoc');
-      frame.src = url;
+      frame.src = yt || url;
       blockedEl.hidden = true;
       loadingEl.hidden = false;
       loadTimer = setTimeout(() => {
-        showBlocked('Chargement trop long ou page indisponible — ce site bloque peut-être les cadres.');
+        showBlocked(yt ? 'La lecture vidéo YouTube a échoué — cliquez sur ↗ pour ouvrir dans un onglet.' : 'Chargement trop long ou page indisponible — ce site bloque peut-être les cadres.');
       }, 15000);
     }
     address.value = url === HOME_URL ? 'alizeos://start' : url;
@@ -350,6 +351,9 @@ export function mount(body, winCtx, opts = {}) {
   });
   app.querySelector('.br-blocked-reader').addEventListener('click', () => {
     loadReader(current);
+  });
+  readerEl.addEventListener('click', () => {
+    if (current !== HOME_URL) window.open(current, '_blank', 'noopener');
   });
 
   frame.addEventListener('load', () => {
