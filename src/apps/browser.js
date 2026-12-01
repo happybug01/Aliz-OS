@@ -497,6 +497,7 @@ export function mount(body, winCtx, opts = {}) {
     }
   }
 
+  address.addEventListener('focus', () => address.select());
   address.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();

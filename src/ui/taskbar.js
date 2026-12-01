@@ -24,6 +24,16 @@ export function mountTaskbar(ctx, container) {
   `;
   container.appendChild(bar);
 
+  let statusTime = null;
+  if (ctx.deviceMode === 'mobile') {
+    const status = document.createElement('div');
+    status.className = 'm-statusbar';
+    status.setAttribute('aria-hidden', 'true');
+    status.innerHTML = `<span class="ms-time"></span><span class="ms-right">${ctx.settings.pinEnabled ? '🔒 ' : ''}📶 🔋</span>`;
+    container.appendChild(status);
+    statusTime = status.querySelector('.ms-time');
+  }
+
   const tasksEl = bar.querySelector('.taskbar-tasks');
   const desktopsEl = bar.querySelector('.taskbar-desktops');
   const startBtn = bar.querySelector('.taskbar-start');
@@ -153,8 +163,10 @@ export function mountTaskbar(ctx, container) {
 
   function tick() {
     const now = new Date();
-    timeEl.textContent = formatClock(now, ctx.settings.clock24h).slice(0, 5);
+    const t = formatClock(now, ctx.settings.clock24h);
+    timeEl.textContent = t.slice(0, 5);
     dateEl.textContent = now.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+    if (statusTime) statusTime.textContent = t;
   }
 
   function setSavedIndicator(label) {

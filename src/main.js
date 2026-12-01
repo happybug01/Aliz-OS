@@ -63,7 +63,7 @@ async function start() {
     deviceMode: resolveDeviceMode(initial.settings),
     bootAt: Date.now(),
     clipboard: createClipboard(),
-    viewport: () => ({ w: window.innerWidth, h: Math.max(300, window.innerHeight - TASKBAR_H()) }),
+    viewport: () => ({ w: window.innerWidth, h: Math.max(300, window.innerHeight - TASKBAR_H() - (document.body.classList.contains('mobile') ? 30 : 0)) }),
     notify: () => {},
     openApp: () => {},
     openFile: () => {},

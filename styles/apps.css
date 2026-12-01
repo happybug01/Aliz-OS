@@ -1350,7 +1350,8 @@
   -webkit-backdrop-filter: blur(6px);
 }
 
-.br-blocked[hidden] {
+.br-blocked[hidden],
+.br-loading[hidden] {
   display: none;
 }
 

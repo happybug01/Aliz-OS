@@ -51,8 +51,9 @@ export function mountWindows(ctx, container, hooks = {}) {
         layer.appendChild(el);
         requestAnimationFrame(() => el.classList.add('win-enter'));
       }
+      const mTop = ctx.deviceMode === 'mobile' ? 30 : 0;
       el.style.left = `${win.x}px`;
-      el.style.top = `${win.y}px`;
+      el.style.top = `${win.y + mTop}px`;
       el.style.width = `${win.w}px`;
       el.style.height = `${win.h}px`;
       el.style.zIndex = String(100 + win.z);

@@ -204,6 +204,21 @@ test('navigateur : page de résultats interne stylée OS, liens routés dans l\'
   assert.ok(core.includes('export async function searchWeb'), 'récupération des résultats côté OS');
 });
 
+test('mobile : refonte complète — barre de statut, grille 4 col, dock, safe-area, fenêtres décalées', async () => {
+  const css = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
+  assert.ok(css.includes('.m-statusbar'), 'barre de statut mobile (horloge + icônes)');
+  assert.ok(/body\.mobile \.desktop-icons\s*{[^}]*repeat\(4, 1fr\)/.test(css), 'grille d\'apps 4 colonnes');
+  assert.ok(css.includes('env(safe-area-inset-bottom'), 'safe-area iPhone (encoche)');
+  assert.ok(css.includes('touch-action: manipulation'), 'pas de double-tap zoom');
+  assert.ok(/body\.mobile \.startmenu-grid\s*{[^}]*repeat\(3/.test(css), 'menu Démarrer en bottom sheet 3 colonnes');
+  const tb = await readFile(join(ROOT, 'src/ui/taskbar.js'), 'utf8');
+  assert.ok(tb.includes("ctx.deviceMode === 'mobile'") && tb.includes('m-statusbar'), 'barre de statut créée seulement en mobile');
+  const win = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  assert.ok(win.includes("ctx.deviceMode === 'mobile' ? 30 : 0"), 'fenêtres sous la barre de statut en mobile');
+  const main = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(main.includes("contains('mobile') ? 30 : 0"), 'viewport mobile retire la barre de statut');
+});
+
 test('navigateur : le spinner de chargement ne peut JAMAIS rester figé', async () => {
   const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
   assert.ok(/finally\s*{[\s\S]*?loadingEl\.hidden = true/.test(app), 'renderSearch masque le spinner dans un finally');
