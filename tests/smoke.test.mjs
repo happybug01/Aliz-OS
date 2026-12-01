@@ -135,6 +135,16 @@ test('régression stack overflow : buildWindow enregistre l\'élément AVANT le 
   assert.ok(/if \(!el\) continue;/.test(src), 'sync saute une fenêtre dont le montage a échoué');
 });
 
+test('régression navigateur : srcdoc ne doit plus écraser src (sinon aucune page externe ne charge)', async () => {
+  const src = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(src.includes("frame.removeAttribute('srcdoc')"), 'srcdoc supprimé avant de poser frame.src (page externe)');
+  assert.ok(src.includes("frame.removeAttribute('src')"), 'src supprimé avant de poser srcdoc (page d\'accueil)');
+  assert.ok(src.includes('isFramingBlocked'), 'sites connus pour bloquer les cadres détectés');
+  assert.ok(src.includes('.br-blocked-open'), 'bouton « ouvrir dans un onglet » présent sur l\'écran bloqué');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(!core.includes('duckduckgo.com/html'), 'moteur de recherche framable (DuckDuckGo envoie X-Frame-Options: SAMEORIGIN)');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

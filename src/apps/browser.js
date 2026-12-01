@@ -1,4 +1,4 @@
-import { normalizeUrl, createHistory, historyPush, historyBack, historyForward, historyCurrent, addBookmark, removeBookmark, hasBookmark, HOME_URL } from '../core/browser.js';
+import { normalizeUrl, createHistory, historyPush, historyBack, historyForward, historyCurrent, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -16,13 +16,13 @@ a:hover{background:#ffffff22}
 <form id="f"><input id="q" placeholder="Rechercher sur le web…" autofocus><button>Chercher</button></form>
 <div class="links">
 <a href="https://fr.wikipedia.org" data-nav>Wikipédia</a>
-<a href="https://developer.mozilla.org" data-nav>MDN</a>
-<a href="https://github.com" data-nav>GitHub</a>
 <a href="https://news.ycombinator.com" data-nav>Hacker News</a>
-<a href="https://www.radiofrance.fr" data-nav>Radio France</a>
-<a href="https://openstreetmap.org" data-nav>OpenStreetMap</a>
+<a href="https://www.bing.com/search?q=alizéos" data-nav>Bing</a>
+<a href="https://archive.org" data-nav>Internet Archive</a>
+<a href="https://search.marginalia.nu" data-nav>Marginalia</a>
+<a href="https://searx.be" data-nav>SearXNG</a>
 </div>
-<div class="small">Astuce : Ctrl+K recherche dans tout AlizéOS (apps + fichiers)</div>
+<div class="small">Astuce : Ctrl+K recherche dans tout AlizéOS (apps + fichiers). Certains grands sites (Google, YouTube, GitHub…) interdisent l'affichage en cadre : utilisez ↗ pour les ouvrir dans un onglet.</div>
 <script>
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)parent.postMessage({type:'alizeos-nav',url:q},'*')});
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();parent.postMessage({type:'alizeos-nav',url:a.getAttribute('href')},'*')}));
@@ -43,7 +43,17 @@ export function mount(body, winCtx, opts = {}) {
     </div>
     <div class="br-bookmarks"></div>
     <div class="br-view"><iframe class="br-frame" title="Contenu web" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe>
-      <div class="br-blocked" hidden>Ce site refuse d'être affiché dans un cadre (X-Frame-Options). Utilisez ↗ pour l'ouvrir dans un onglet.</div>
+      <div class="br-loading" hidden><span class="br-spin"></span><span>Chargement de la page…</span></div>
+      <div class="br-blocked" hidden>
+        <div class="br-blocked-card">
+          <div class="br-blocked-title">Ce site ne peut pas s'afficher dans le cadre</div>
+          <div class="br-blocked-url"></div>
+          <div class="br-blocked-actions">
+            <button class="br-btn br-blocked-open">↗ Ouvrir dans un nouvel onglet</button>
+            <button class="br-btn br-blocked-retry">Réessayer dans le cadre</button>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="br-status"><span class="br-url"></span><span class="br-hint">Certains sites bloquent l'intégration → bouton ↗</span></div>
   `;
@@ -60,9 +70,23 @@ export function mount(body, winCtx, opts = {}) {
   const bookmarksEl = app.querySelector('.br-bookmarks');
   const urlEl = app.querySelector('.br-url');
   const blockedEl = app.querySelector('.br-blocked');
+  const blockedTitleEl = app.querySelector('.br-blocked-title');
+  const blockedUrlEl = app.querySelector('.br-blocked-url');
+  const loadingEl = app.querySelector('.br-loading');
 
   const history = createHistory();
   let current = HOME_URL;
+  let loadTimer = null;
+  let forceFrame = false;
+  let blockedByList = false;
+
+  function showBlocked(reason) {
+    clearTimeout(loadTimer);
+    loadingEl.hidden = true;
+    blockedEl.hidden = false;
+    blockedTitleEl.textContent = reason;
+    blockedUrlEl.textContent = current === HOME_URL ? '' : current;
+  }
 
   function bookmarks() {
     return winCtx.settings.bookmarks || [];
@@ -76,16 +100,33 @@ export function mount(body, winCtx, opts = {}) {
       winCtx.notify(err.message, 'error');
       return;
     }
+    forceFrame = false;
     load(res.type === 'internal' ? HOME_URL : res.url, true);
   }
 
   function load(url, push = true) {
     current = url;
     if (push) historyPush(history, url);
+    clearTimeout(loadTimer);
+    blockedByList = false;
     if (url === HOME_URL) {
+      frame.removeAttribute('src');
       frame.srcdoc = HOME_SRCDOC;
+      loadingEl.hidden = true;
+      blockedEl.hidden = true;
+    } else if (!forceFrame && isFramingBlocked(url)) {
+      frame.removeAttribute('srcdoc');
+      frame.removeAttribute('src');
+      blockedByList = true;
+      showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors).');
     } else {
+      frame.removeAttribute('srcdoc');
       frame.src = url;
+      blockedEl.hidden = true;
+      loadingEl.hidden = false;
+      loadTimer = setTimeout(() => {
+        showBlocked('Chargement trop long ou page indisponible — ce site bloque peut-être les cadres.');
+      }, 15000);
     }
     address.value = url === HOME_URL ? 'alizeos://start' : url;
     urlEl.textContent = url === HOME_URL ? 'Page de démarrage AlizéOS' : url;
@@ -167,8 +208,18 @@ export function mount(body, winCtx, opts = {}) {
     if (ev.data && ev.data.type === 'alizeos-nav') go(ev.data.url);
   }
 
+  app.querySelector('.br-blocked-open').addEventListener('click', () => {
+    if (current !== HOME_URL) window.open(current, '_blank', 'noopener');
+  });
+  app.querySelector('.br-blocked-retry').addEventListener('click', () => {
+    forceFrame = true;
+    load(current, false);
+  });
+
   frame.addEventListener('load', () => {
-    blockedEl.hidden = true;
+    clearTimeout(loadTimer);
+    loadingEl.hidden = true;
+    if (!blockedByList) blockedEl.hidden = true;
   });
 
   load(opts.url || HOME_URL);

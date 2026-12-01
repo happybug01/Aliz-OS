@@ -6,8 +6,27 @@ export class BrowserError extends Error {
   }
 }
 
-export const SEARCH_ENGINE = 'https://duckduckgo.com/html/?q=';
+export const SEARCH_ENGINE = 'https://www.bing.com/search?q=';
 export const HOME_URL = 'alizeos://start';
+
+export const BLOCKED_HOSTS = [
+  'google.com', 'youtube.com', 'youtu.be', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
+  'tiktok.com', 'linkedin.com', 'reddit.com', 'pinterest.com', 'twitch.tv', 'discord.com',
+  'developer.mozilla.org', 'github.com', 'gitlab.com', 'radiofrance.fr', 'openstreetmap.org',
+  'duckduckgo.com', 'lite.duckduckgo.com', 'html.duckduckgo.com', 'startpage.com', 'ecosia.org',
+  'qwant.com', 'mojeek.com', 'search.brave.com', 'search.yahoo.com', 'mail.google.com'
+];
+
+export function isFramingBlocked(url) {
+  let host;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (host.startsWith('www.')) host = host.slice(4);
+  return BLOCKED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
 
 const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 
