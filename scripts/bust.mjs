@@ -15,21 +15,26 @@ function walk(dir) {
   return out;
 }
 
-const modules = walk(join(ROOT, 'src')).map((p) => '/' + relative(ROOT, p).split('\\').join('/'));
+const modules = walk(join(ROOT, 'src')).map((p) => './' + relative(ROOT, p).split('\\').join('/'));
 const imports = {};
 for (const m of modules) imports[m] = `${m}?v=${V}`;
 
 let html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+
+html = html.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
+html = html.replace(/<script type="module">\s*var V =[\s\S]*?<\/script>\s*/, '');
 
 html = html.replace(
   /<link rel="stylesheet" href="(\.\/styles\/[^"]+)" \/>/g,
   (m, href) => `<link rel="stylesheet" href="${href}?v=${V}" />`
 );
 
-html = html.replace(
-  /<meta name="viewport"[^>]*\/>/,
-  (m) => m + `\n    <meta http-equiv="Cache-Control" content="no-cache" />`
-);
+if (!html.includes('http-equiv="Cache-Control"')) {
+  html = html.replace(
+    /<meta name="viewport"[^>]*\/>/,
+    (m) => m + `\n    <meta http-equiv="Cache-Control" content="no-cache" />`
+  );
+}
 
 const loader = `<script type="importmap">
 ${JSON.stringify({ imports }, null, 2)}
@@ -51,10 +56,12 @@ ${JSON.stringify({ imports }, null, 2)}
       });
     </script>`;
 
-html = html.replace(
-  /<script>\s*if \('serviceWorker' in navigator[\s\S]*?<\/script>\s*<script type="module" src="\.\/src\/main\.js"><\/script>/,
-  loader
-);
+const oldSw = /<script>\s*if \('serviceWorker' in navigator[\s\S]*?<\/script>\s*<script type="module" src="\.\/src\/main\.js"><\/script>/;
+if (oldSw.test(html)) {
+  html = html.replace(oldSw, loader);
+} else if (!html.includes('var V =')) {
+  html = html.replace('</body>', '    ' + loader + '\n  </body>');
+}
 
 if (!html.includes('importmap')) throw new Error('importmap non injectée — index.html modifié ?');
 if (html.includes('serviceWorker.register')) throw new Error('enregistrement SW encore présent');
