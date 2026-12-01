@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -95,6 +95,16 @@ test('youtubeEmbedUrl : watch/shorts/youtu.be → embed framable (youtube-nocook
   assert.equal(youtubeEmbedUrl('alizeos://start'), null);
   assert.equal(youtubeEmbedUrl('https://youtu.be/'), null);
   assert.equal(youtubeEmbedUrl('https://www.youtube.com/watch?v=x'), null, 'id trop court rejeté');
+});
+
+test('youtubeHubQuery : accueil et résultats → hub dans l\'OS, le reste → null', () => {
+  assert.deepEqual(youtubeHubQuery('https://www.youtube.com/'), { home: true });
+  assert.deepEqual(youtubeHubQuery('https://youtube.com'), { home: true });
+  assert.deepEqual(youtubeHubQuery('https://m.youtube.com/'), { home: true });
+  assert.deepEqual(youtubeHubQuery('https://www.youtube.com/results?search_query=alizeos'), { q: 'alizeos' });
+  assert.equal(youtubeHubQuery('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), null, 'les vidéos passent par l\'embed, pas le hub');
+  assert.equal(youtubeHubQuery('https://example.com/'), null);
+  assert.equal(youtubeHubQuery('alizeos://start'), null);
 });
 
 test('HOME_URL interne', () => {

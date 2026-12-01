@@ -186,6 +186,14 @@ test('navigateur : les vidéos YouTube jouent DANS l\'OS (embed youtube-nocookie
   assert.ok(core.includes('youtube-nocookie.com/embed/'), 'embed privacy-enhanced (vérifié : 200, ni XFO ni frame-ancestors)');
 });
 
+test('navigateur : la page d\'accueil YouTube a son hub DANS l\'OS (pas d\'erreur 401 du lecteur)', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('hubSrcdoc') && app.includes('youtubeHubQuery'), 'accueil/results YouTube → page hub interne (recherche Bing + astuce lien vidéo)');
+  assert.ok(app.includes('alizeos-ext'), 'le hub peut ouvrir youtube.com dans un vrai onglet ↗');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('export function youtubeHubQuery'), 'détection accueil/results YouTube dans le core');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

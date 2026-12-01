@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -21,6 +21,7 @@ a:hover{background:#ffffff22}
 <a href="https://archive.org" data-nav>Internet Archive</a>
 <a href="https://search.marginalia.nu" data-nav>Marginalia</a>
 <a href="https://searx.be" data-nav>SearXNG</a>
+<a href="https://www.youtube.com" data-nav>▶️ YouTube</a>
 </div>
 <div class="small">Astuce : Ctrl+K recherche dans tout AlizéOS (apps + fichiers). Certains grands sites (Google, YouTube, GitHub…) interdisent l'affichage en cadre : utilisez ↗ pour les ouvrir dans un onglet.</div>
 <script>
@@ -42,6 +43,35 @@ code{background:#ffffff14;padding:3px 9px;border-radius:6px;font-size:12px;color
 <p>Ce site bloque l'affichage dans un cadre (X-Frame-Options / frame-ancestors) : AlizéOS l'a donc ouvert dans un <strong>vrai onglet de votre navigateur</strong>.</p>
 <p><code>${esc(url)}</code></p>
 </body></html>`;
+}
+
+function hubSrcdoc(q) {
+  const qEsc = esc(q);
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#1a1030);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.y{font-size:44px}.h{font-size:26px;margin:0;font-weight:800}
+p{color:#9aa3c0;max-width:520px;line-height:1.55;margin:0}
+code{background:#ffffff14;padding:2px 7px;border-radius:6px;font-size:12px;color:#c7cdea}
+form{display:flex;gap:8px;width:min(480px,92%)}input{flex:1;height:42px;border-radius:10px;border:1px solid #ffffff2e;background:#ffffff10;color:#fff;padding:0 14px;font-size:14px;outline:none}
+button{height:42px;border-radius:10px;border:none;background:#7c6cff;color:#fff;padding:0 18px;font-size:14px;cursor:pointer;font-weight:600}
+.small{font-size:12px;color:#5b6480}.ext{background:#ffffff10;border:1px solid #ffffff2e;height:auto;padding:8px 14px;border-radius:10px}
+</style></head><body>
+<div class="y">▶️</div>
+<div class="h">YouTube dans AlizéOS</div>
+<p>YouTube interdit l'affichage de ses pages dans un cadre, mais <strong>les vidéos se lisent ici, dans l'OS</strong> : collez un lien <code>youtube.com/watch?v=…</code> ou <code>youtu.be/…</code> dans la barre d'adresse.</p>
+<form id="f"><input id="q" placeholder="Rechercher une vidéo…" value="${qEsc}" autofocus><button>Rechercher</button></form>
+<p class="small">Recherche via Bing (affichable dans l'OS) : <code>site:youtube.com …</code><br>
+<button class="ext" id="ext">↗ Ouvrir youtube.com dans un nouvel onglet</button></p>
+<script>
+document.getElementById('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var q = document.getElementById('q').value.trim();
+  if (q) parent.postMessage({ type: 'alizeos-nav', url: 'https://www.bing.com/search?q=' + encodeURIComponent('site:youtube.com ' + q) }, '*');
+});
+document.getElementById('ext').addEventListener('click', function () {
+  parent.postMessage({ type: 'alizeos-ext', url: 'https://www.youtube.com/' }, '*');
+});
+<\/script></body></html>`;
 }
 
 export function mount(body, winCtx, opts = {}) {
@@ -146,7 +176,7 @@ export function mount(body, winCtx, opts = {}) {
       frame.srcdoc = HOME_SRCDOC;
       loadingEl.hidden = true;
       blockedEl.hidden = true;
-    } else if (!forceFrame && !youtubeEmbedUrl(url) && isFramingBlocked(url)) {
+    } else if (!forceFrame && !youtubeEmbedUrl(url) && !youtubeHubQuery(url) && isFramingBlocked(url)) {
       blockedByList = true;
       frame.removeAttribute('srcdoc');
       frame.removeAttribute('src');
@@ -168,13 +198,21 @@ export function mount(body, winCtx, opts = {}) {
       }
     } else {
       const yt = youtubeEmbedUrl(url);
-      frame.removeAttribute('srcdoc');
-      frame.src = yt || url;
-      blockedEl.hidden = true;
-      loadingEl.hidden = false;
-      loadTimer = setTimeout(() => {
-        showBlocked(yt ? 'La lecture vidéo YouTube a échoué — cliquez sur ↗ pour ouvrir dans un onglet.' : 'Chargement trop long ou page indisponible — ce site bloque peut-être les cadres.');
-      }, 15000);
+      const hub = youtubeHubQuery(url);
+      if (hub) {
+        frame.removeAttribute('src');
+        frame.srcdoc = hubSrcdoc(hub.q || '');
+        loadingEl.hidden = true;
+        blockedEl.hidden = true;
+      } else {
+        frame.removeAttribute('srcdoc');
+        frame.src = yt || url;
+        blockedEl.hidden = true;
+        loadingEl.hidden = false;
+        loadTimer = setTimeout(() => {
+          showBlocked(yt ? 'La lecture vidéo YouTube a échoué — cliquez sur ↗ pour ouvrir dans un onglet.' : 'Chargement trop long ou page indisponible — ce site bloque peut-être les cadres.');
+        }, 15000);
+      }
     }
     address.value = url === HOME_URL ? 'alizeos://start' : url;
     const sec = securityLevel(url);
@@ -340,6 +378,9 @@ export function mount(body, winCtx, opts = {}) {
   window.addEventListener('message', onMsg);
   function onMsg(ev) {
     if (ev.data && ev.data.type === 'alizeos-nav') go(ev.data.url);
+    if (ev.data && ev.data.type === 'alizeos-ext' && typeof ev.data.url === 'string' && /^https?:\/\//.test(ev.data.url)) {
+      window.open(ev.data.url, '_blank', 'noopener');
+    }
   }
 
   app.querySelector('.br-blocked-open').addEventListener('click', () => {

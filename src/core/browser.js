@@ -66,6 +66,21 @@ export function normalizeUrl(input) {
   return { type: 'search', url: SEARCH_ENGINE + encodeURIComponent(raw) };
 }
 
+export function youtubeHubQuery(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') return null;
+  if (u.pathname === '/' || u.pathname === '') return { home: true };
+  if (u.pathname === '/results') return { q: u.searchParams.get('search_query') || '' };
+  return null;
+}
+
 export function youtubeEmbedUrl(url) {
   let u;
   try {
