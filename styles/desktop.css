@@ -232,7 +232,7 @@
 
 .startmenu-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
   overflow-y: auto;
 }
@@ -241,6 +241,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 9px 10px;
   border-radius: 10px;
   text-align: left;
@@ -847,4 +848,38 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ================= Garde-fous anti-clics parasites (régression) ================= */
+/* Un overlay caché ne doit JAMAIS intercepter les clics. */
+.spotlight-overlay[hidden],
+.progress-overlay[hidden],
+.notif-panel[hidden],
+.task-preview[hidden],
+.startmenu[hidden] {
+  display: none !important;
+}
+
+.spotlight-overlay {
+  pointer-events: none;
+}
+
+.spotlight-overlay.open {
+  pointer-events: auto;
+}
+
+.progress-overlay {
+  pointer-events: none;
+}
+
+.progress-overlay.open {
+  pointer-events: auto;
+}
+
+.toast-stack {
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
 }

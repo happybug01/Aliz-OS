@@ -53,7 +53,8 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 16. Bloc-notes : recherche, compteur de mots, aperçu Markdown sécurisé (échappement XSS)
 17. Terminal : autocomplétion Tab (commandes + chemins), historique, `Ctrl+L`
 18. Navigateur : historique, favoris, page de démarrage, recherche intégrée
-19. **Sauvegarde portable signée** : `.alizeos.json` versionné + checksum, restauration sur toute machine, autosave `localStorage`
+19. **Sauvegarde portable signée** : `.alizeos.json` versionné + checksum, restauration sur toute machine, autosave `localStorage` — **simplifiée** : clic 💾 (barre des tâches/menu) avec barre de progression réaliste, ou **glisser-déposer le fichier `.alizeos.json` sur le bureau** pour restaurer immédiatement
+20. **Temps de chargement réalistes** : barres de progression à l'export/import de sauvegarde et au téléchargement de fichiers
 20. Moniteur d'activité (processus, disque, uptime, mode)
 21. Thème **automatique jour/nuit**, zoom d'interface 90–125 %, 6 fonds d'écran animés + fond perso
 22. Horloges mondiales, chronomètre, minuteur

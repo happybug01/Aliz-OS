@@ -107,6 +107,23 @@ test('régression démarrage : rapporteur d\'erreurs global installé', async ()
   assert.ok(src.includes('alize-reset'), 'bouton de récupération (reset) sur écran d\'erreur');
 });
 
+test('régression clics : aucun overlay caché ne bloque les clics (z-index élevés)', async () => {
+  const css = await readFile(join(ROOT, 'styles/desktop.css'), 'utf8');
+  assert.ok(/\.spotlight-overlay\[hidden\][\s\S]*?display:\s*none/.test(css), 'spotlight overlay caché = display:none');
+  assert.ok(css.includes('.spotlight-overlay.open') && css.includes('pointer-events: auto'), 'overlay actif réactive les clics');
+  assert.ok(/\.spotlight-overlay\s*{[^}]*pointer-events:\s*none/.test(css), 'spotlight overlay inactif = pointer-events:none');
+  assert.ok(/\.toast-stack\s*{[^}]*pointer-events:\s*none/.test(css), 'pile de toasts transparente aux clics');
+  assert.ok(/\.progress-overlay\[hidden\][\s\S]*?display:\s*none/.test(css), 'progress overlay caché = display:none');
+});
+
+test('régression menu Démarrer : la grille 2 colonnes ne déborde pas du panneau', async () => {
+  const css = await readFile(join(ROOT, 'styles/desktop.css'), 'utf8');
+  assert.ok(/\.startmenu-grid\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1fr\)/.test(css), 'pistes minmax(0,1fr) pour éviter le débordement');
+  assert.ok(/\.startmenu-app\s*{[^}]*min-width:\s*0/.test(css), 'items de menu rétrécissables');
+  const base = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
+  assert.ok(/body\.mobile \.startmenu-grid\s*{[^}]*minmax\(0,\s*1fr\)/.test(base), 'grille mobile aussi en minmax(0,1fr)');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);
