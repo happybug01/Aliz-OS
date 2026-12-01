@@ -43,7 +43,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   pinHash: '',
   bookmarks: [],
   recentFiles: [],
-  customWallpaper: ''
+  customWallpaper: '',
+  autoOpenBlocked: true
 });
 
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 40;
@@ -80,6 +81,7 @@ export function sanitizeSettings(input) {
   if (typeof input.customWallpaper === 'string' && input.customWallpaper.startsWith('data:image/') && input.customWallpaper.length < 400000) {
     out.customWallpaper = input.customWallpaper;
   }
+  if (typeof input.autoOpenBlocked === 'boolean') out.autoOpenBlocked = input.autoOpenBlocked;
   return out;
 }
 

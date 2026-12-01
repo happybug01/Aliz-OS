@@ -156,6 +156,15 @@ test('navigateur à onglets + mode sombre forcé', async () => {
   assert.ok(css.includes('color-scheme: dark'), 'color-scheme dark pour les contrôles natifs');
 });
 
+test('navigateur : sites X-Frame-Options ouverts automatiquement dans un vrai onglet', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('window.open(url'), 'auto-ouverture via window.open pour les sites bloqués');
+  assert.ok(app.includes('autoOpenBlocked'), 'repli sur l\'écran bloqué si la popup est refusée / réglage off');
+  assert.ok(app.includes('openedSrcdoc'), 'page de notice dans le cadre quand le site part en onglet');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('BLOCKED_HOST_PATTERNS'), 'patterns TLD (google.*, amazon.*) pour la détection X-Frame-Options');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

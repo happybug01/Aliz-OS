@@ -10,22 +10,34 @@ export const SEARCH_ENGINE = 'https://www.bing.com/search?q=';
 export const HOME_URL = 'alizeos://start';
 
 export const BLOCKED_HOSTS = [
-  'google.com', 'youtube.com', 'youtu.be', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
+  'google.com', 'amazon.com', 'youtube.com', 'youtu.be', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
   'tiktok.com', 'linkedin.com', 'reddit.com', 'pinterest.com', 'twitch.tv', 'discord.com',
-  'developer.mozilla.org', 'github.com', 'gitlab.com', 'radiofrance.fr', 'openstreetmap.org',
-  'duckduckgo.com', 'lite.duckduckgo.com', 'html.duckduckgo.com', 'startpage.com', 'ecosia.org',
-  'qwant.com', 'mojeek.com', 'search.brave.com', 'search.yahoo.com', 'mail.google.com'
+  'whatsapp.com', 'telegram.org', 'open.spotify.com', 'spotify.com', 'netflix.com',
+  'apple.com', 'microsoft.com', 'outlook.live.com', 'live.com', 'login.live.com', 'yahoo.com',
+  'yandex.com', 'baidu.com', 'vk.com', 'ok.ru', 'mail.ru', 'aliexpress.com',
+  'store.steampowered.com', 'steamcommunity.com', 'epicgames.com', 'roblox.com', 'soundcloud.com',
+  'dailymotion.com', 'developer.mozilla.org', 'github.com', 'gitlab.com', 'radiofrance.fr',
+  'openstreetmap.org', 'duckduckgo.com', 'startpage.com', 'ecosia.org', 'qwant.com',
+  'mojeek.com', 'search.brave.com', 'search.yahoo.com'
+];
+
+export const BLOCKED_HOST_PATTERNS = [
+  /^google\.[a-z]{2,}(\.[a-z]{2})?$/,
+  /^amazon\.[a-z]{2,}(\.[a-z]{2})?$/
 ];
 
 export function isFramingBlocked(url) {
   let host;
   try {
-    host = new URL(url).hostname.toLowerCase();
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return false;
+    host = u.hostname.toLowerCase();
   } catch {
     return false;
   }
   if (host.startsWith('www.')) host = host.slice(4);
-  return BLOCKED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  if (BLOCKED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+  return BLOCKED_HOST_PATTERNS.some((re) => re.test(host));
 }
 
 const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;

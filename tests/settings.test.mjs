@@ -83,6 +83,9 @@ test('listes de thèmes / fonds / accents cohérentes', () => {
     assert.equal(getWallpaper(w.id).id, w.id);
   }
   assert.equal(getWallpaper('inconnu').id, WALLPAPERS[0].id);
+  assert.equal(DEFAULT_SETTINGS.autoOpenBlocked, true, 'auto-ouverture des sites bloqués activée par défaut');
+  assert.equal(sanitizeSettings({ autoOpenBlocked: false }).autoOpenBlocked, false);
+  assert.equal(sanitizeSettings({ autoOpenBlocked: 'oui' }).autoOpenBlocked, true, 'valeur invalide → défaut');
   assert.equal(isValidTheme('sombre'), true);
   assert.equal(isValidTheme('clair'), false, 'clair n\'est plus un thème valide');
   assert.equal(isValidTheme('fluo'), false);

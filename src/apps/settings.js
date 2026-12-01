@@ -13,6 +13,7 @@ export function mount(body, winCtx) {
     <nav class="st-nav">
       <button data-tab="profil" class="st-tab active">👤 Profil</button>
       <button data-tab="apparence" class="st-tab">🎨 Apparence</button>
+      <button data-tab="navigateur" class="st-tab">🌐 Navigateur</button>
       <button data-tab="securite" class="st-tab">🔐 Sécurité</button>
       <button data-tab="sauvegarde" class="st-tab">💾 Sauvegarde</button>
       <button data-tab="systeme" class="st-tab">🖥️ Système</button>
@@ -25,6 +26,16 @@ export function mount(body, winCtx) {
           <input class="st-username" type="text" maxlength="40" />
         </label>
         <p class="st-hint">Ce nom apparaît sur l'écran de verrouillage, dans le menu Démarrer et dans le terminal.</p>
+      </section>
+      <section class="st-panel" data-panel="navigateur" hidden>
+        <h2>Navigateur</h2>
+        <label class="st-field st-toggle">
+          <span>Ouvrir automatiquement les sites bloqués (X-Frame-Options) dans un nouvel onglet</span>
+          <input class="st-autoopen" type="checkbox" />
+        </label>
+        <p class="st-hint">Google, YouTube, GitHub, Facebook… interdisent l'affichage dans un cadre : avec ce réglage, AlizéOS les ouvre directement dans un <strong>vrai onglet de votre navigateur</strong> au lieu d'afficher un avertissement. Si le navigateur bloque la popup, l'avertissement réapparaît.</p>
+        <div class="st-field"><span>Moteur de recherche</span><span>Bing (affichable en cadre)</span></div>
+        <div class="st-field"><span>Favoris</span><span>bouton ☆ dans la barre d'adresse du Navigateur</span></div>
       </section>
       <section class="st-panel" data-panel="securite" hidden>
         <h2>Sécurité</h2>
@@ -229,6 +240,10 @@ export function mount(body, winCtx) {
   const autosaveToggle = app.querySelector('.st-autosave');
   autosaveToggle.checked = winCtx.settings.autosave;
   autosaveToggle.addEventListener('change', () => winCtx.setSetting('autosave', autosaveToggle.checked));
+
+  const autoopenToggle = app.querySelector('.st-autoopen');
+  autoopenToggle.checked = winCtx.settings.autoOpenBlocked !== false;
+  autoopenToggle.addEventListener('change', () => winCtx.setSetting('autoOpenBlocked', autoopenToggle.checked));
 
   function refreshSaveInfo() {
     const raw = loadAutosave();

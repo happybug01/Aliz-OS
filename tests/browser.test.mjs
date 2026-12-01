@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS,
+  normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
   createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel
@@ -37,7 +37,14 @@ test('isFramingBlocked : hôtes connus bloquants détectés, sous-domaines OK, f
   assert.equal(isFramingBlocked('https://notgoogle.com'), false);
   assert.equal(isFramingBlocked('https://google.com.evil.example'), false);
   assert.equal(isFramingBlocked('pas une url'), false);
-  assert.ok(BLOCKED_HOSTS.length >= 15);
+  assert.equal(isFramingBlocked('https://google.fr/search?q=x'), true, 'pattern google.* (TLD)');
+  assert.equal(isFramingBlocked('https://mail.google.com'), true, 'sous-domaine google');
+  assert.equal(isFramingBlocked('https://www.amazon.co.uk'), true, 'pattern amazon.*');
+  assert.equal(isFramingBlocked('https://amazon.evil.example'), false);
+  assert.equal(isFramingBlocked('https://youtube.com'), true);
+  assert.equal(isFramingBlocked('https://youtu.be/abc'), true);
+  assert.equal(isFramingBlocked('alizeos://start'), false, 'URL interne jamais bloquée');
+  assert.ok(BLOCKED_HOSTS.length >= 25);
 });
 
 test('historique de navigation : push/back/forward, troncature, plafond 100', () => {

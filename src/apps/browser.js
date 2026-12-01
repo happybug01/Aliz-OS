@@ -28,6 +28,22 @@ document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();co
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();parent.postMessage({type:'alizeos-nav',url:a.getAttribute('href')},'*')}));
 </script></body></html>`;
 
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function openedSrcdoc(title, url) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
+.big{font-size:42px}.h{font-size:21px;margin:0;font-weight:700}
+p{color:#9aa3c0;max-width:480px;line-height:1.55;margin:0}
+code{background:#ffffff14;padding:3px 9px;border-radius:6px;font-size:12px;color:#c7cdea;word-break:break-all}
+</style></head><body>
+<div class="big">↗</div>
+<div class="h">${esc(title)} s'ouvre dans un nouvel onglet</div>
+<p>Ce site bloque l'affichage dans un cadre (X-Frame-Options / frame-ancestors) : AlizéOS l'a donc ouvert dans un <strong>vrai onglet de votre navigateur</strong>.</p>
+<p><code>${esc(url)}</code></p>
+</body></html>`;
+}
+
 export function mount(body, winCtx, opts = {}) {
   const app = document.createElement('div');
   app.className = 'app-browser';
@@ -47,12 +63,14 @@ export function mount(body, winCtx, opts = {}) {
       <div class="br-loading" hidden><span class="br-spin"></span><span>Chargement de la page…</span></div>
       <div class="br-blocked" hidden>
         <div class="br-blocked-card">
-          <div class="br-blocked-title">Ce site ne peut pas s'afficher dans le cadre</div>
+          <div class="br-blocked-title">Ce site bloque l'affichage dans un cadre</div>
+          <div class="br-blocked-msg">C'est une protection du site lui-même (X-Frame-Options / frame-ancestors), pas un bug d'AlizéOS. Ouvrez-le dans un vrai onglet :</div>
           <div class="br-blocked-url"></div>
           <div class="br-blocked-actions">
             <button class="br-btn br-blocked-open">↗ Ouvrir dans un nouvel onglet</button>
             <button class="br-btn br-blocked-retry">Réessayer dans le cadre</button>
           </div>
+          <label class="br-blocked-auto"><input type="checkbox" class="br-blocked-autoinput" /> Toujours ouvrir ce type de site dans un nouvel onglet</label>
         </div>
       </div>
     </div>
@@ -89,6 +107,9 @@ export function mount(body, winCtx, opts = {}) {
     blockedEl.hidden = false;
     blockedTitleEl.textContent = reason;
     blockedUrlEl.textContent = current === HOME_URL ? '' : current;
+    const auto = app.querySelector('.br-blocked-autoinput');
+    auto.checked = winCtx.settings.autoOpenBlocked !== false;
+    app.querySelector('.br-blocked-open').focus();
   }
 
   function bookmarks() {
@@ -126,10 +147,22 @@ export function mount(body, winCtx, opts = {}) {
       loadingEl.hidden = true;
       blockedEl.hidden = true;
     } else if (!forceFrame && isFramingBlocked(url)) {
+      blockedByList = true;
       frame.removeAttribute('srcdoc');
       frame.removeAttribute('src');
-      blockedByList = true;
-      showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors).');
+      if (winCtx.settings.autoOpenBlocked !== false) {
+        const w = window.open(url, '_blank', 'noopener');
+        if (w) {
+          frame.srcdoc = openedSrcdoc(tabTitle(url), url);
+          loadingEl.hidden = true;
+          blockedEl.hidden = true;
+          winCtx.notify(`↗ ${tabTitle(url)} ouvert dans un nouvel onglet (le site bloque les cadres)`, 'info', 7000);
+        } else {
+          showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors) — popup bloquée, cliquez sur ↗.');
+        }
+      } else {
+        showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors).');
+      }
     } else {
       frame.removeAttribute('srcdoc');
       frame.src = url;
@@ -297,6 +330,9 @@ export function mount(body, winCtx, opts = {}) {
   app.querySelector('.br-blocked-retry').addEventListener('click', () => {
     forceFrame = true;
     load(current, false);
+  });
+  app.querySelector('.br-blocked-autoinput').addEventListener('change', (ev) => {
+    winCtx.setSetting('autoOpenBlocked', ev.target.checked);
   });
 
   frame.addEventListener('load', () => {
