@@ -214,8 +214,20 @@ export function mount(body, winCtx, opts = {}) {
     const h = tab ? tab.history : { index: -1, stack: [] };
     backBtn.disabled = h.index <= 0;
     fwdBtn.disabled = h.index >= h.stack.length - 1;
-    const results = await searchWeb(query);
-    loadingEl.hidden = true;
+    let results = [];
+    let done = false;
+    const safety = setTimeout(() => {
+      if (!done) loadingEl.hidden = true;
+    }, 15000);
+    try {
+      results = await searchWeb(query);
+    } catch {
+      results = [];
+    } finally {
+      done = true;
+      clearTimeout(safety);
+      loadingEl.hidden = true;
+    }
     if (!results || results.length === 0) {
       load(SEARCH_ENGINE + encodeURIComponent(query), true);
       return;

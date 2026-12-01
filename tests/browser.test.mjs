@@ -126,6 +126,10 @@ test('searchWeb : DDG + Wikipédia (CORS), dédoublonnage, plafond, repli à vid
   assert.ok(r2.length >= 2);
   const r3 = await searchWeb('x', async () => { throw new Error('offline'); });
   assert.deepEqual(r3, [], 'tout en panne -> liste vide (repli Bing dans le cadre)');
+  const t0 = Date.now();
+  const r4 = await searchWeb('x', () => new Promise(() => {}), 60); // API qui ne répond JAMAIS
+  assert.deepEqual(r4, [], 'API bloquée -> timeout -> liste vide (le spinner ne reste jamais figé)');
+  assert.ok(Date.now() - t0 < 2000, 'le timeout coupe vite');
   assert.ok(SEARCH_APIS.length === 2);
 });
 

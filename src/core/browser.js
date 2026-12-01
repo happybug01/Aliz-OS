@@ -98,13 +98,21 @@ export const SEARCH_APIS = [
   }
 ];
 
-export async function searchWeb(query, fetchImpl) {
+function withTimeout(promise, ms) {
+  let t;
+  const timeout = new Promise((_, rej) => {
+    t = setTimeout(() => rej(new Error('timeout')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(t));
+}
+
+export async function searchWeb(query, fetchImpl, timeoutMs = 8000) {
   const f = fetchImpl || ((...a) => fetch(...a));
   const seen = new Set();
   const results = [];
   for (const api of SEARCH_APIS) {
     try {
-      const items = await api.run(query, f);
+      const items = await withTimeout(api.run(query, f), timeoutMs);
       for (const it of items) {
         if (!it || !/^https?:\/\//.test(it.url) || !it.title || seen.has(it.url)) continue;
         seen.add(it.url);

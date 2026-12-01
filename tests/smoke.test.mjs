@@ -204,6 +204,15 @@ test('navigateur : page de résultats interne stylée OS, liens routés dans l\'
   assert.ok(core.includes('export async function searchWeb'), 'récupération des résultats côté OS');
 });
 
+test('navigateur : le spinner de chargement ne peut JAMAIS rester figé', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(/finally\s*{[\s\S]*?loadingEl\.hidden = true/.test(app), 'renderSearch masque le spinner dans un finally');
+  assert.ok(app.includes('const safety = setTimeout'), 'garde-fou absolu (15 s) sur la recherche');
+  assert.ok(/loadTimer = setTimeout\([\s\S]*?showBlocked/.test(app), 'timeout 15 s sur les pages -> écran bloqué (spinner caché)');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('withTimeout') && core.includes('timeoutMs = 8000'), 'chaque API de recherche a un timeout (8 s)');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);
