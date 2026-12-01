@@ -5,7 +5,7 @@ import {
   createSettings, sanitizeSettings, setSetting, isValidTheme, isValidWallpaper,
   getWallpaper, formatClock, formatDateLong, formatBytes, resolveTheme,
   detectDeviceMode, formatUptime
-} from '../src/core/settings.js';
+, isValidBlockedMode } from '../src/core/settings.js';
 
 test('DEFAULT_SETTINGS est gelé et createSettings retourne les défauts', () => {
   assert.equal(Object.isFrozen(DEFAULT_SETTINGS), true);
@@ -83,9 +83,10 @@ test('listes de thèmes / fonds / accents cohérentes', () => {
     assert.equal(getWallpaper(w.id).id, w.id);
   }
   assert.equal(getWallpaper('inconnu').id, WALLPAPERS[0].id);
-  assert.equal(DEFAULT_SETTINGS.autoOpenBlocked, true, 'auto-ouverture des sites bloqués activée par défaut');
-  assert.equal(sanitizeSettings({ autoOpenBlocked: false }).autoOpenBlocked, false);
-  assert.equal(sanitizeSettings({ autoOpenBlocked: 'oui' }).autoOpenBlocked, true, 'valeur invalide → défaut');
+  assert.equal(DEFAULT_SETTINGS.blockedMode, 'reader', 'sites bloqués → lecteur DANS l\'OS par défaut (on ne quitte pas AlizéOS)');
+  assert.equal(sanitizeSettings({ blockedMode: 'tab' }).blockedMode, 'tab');
+  assert.equal(sanitizeSettings({ blockedMode: 'fluo' }).blockedMode, 'reader', 'valeur invalide → défaut');
+  assert.ok(isValidBlockedMode('ask') && !isValidBlockedMode('x'));
   assert.equal(isValidTheme('sombre'), true);
   assert.equal(isValidTheme('clair'), false, 'clair n\'est plus un thème valide');
   assert.equal(isValidTheme('fluo'), false);

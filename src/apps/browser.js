@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -67,14 +67,14 @@ export function mount(body, winCtx, opts = {}) {
           <div class="br-blocked-msg">C'est une protection du site lui-même (X-Frame-Options / frame-ancestors), pas un bug d'AlizéOS. Ouvrez-le dans un vrai onglet :</div>
           <div class="br-blocked-url"></div>
           <div class="br-blocked-actions">
+            <button class="br-btn br-blocked-reader">📖 Lire dans l'OS (lecteur)</button>
             <button class="br-btn br-blocked-open">↗ Ouvrir dans un nouvel onglet</button>
-            <button class="br-btn br-blocked-retry">Réessayer dans le cadre</button>
+            <button class="br-btn br-blocked-retry">Réessayer dans le cadre brut</button>
           </div>
-          <label class="br-blocked-auto"><input type="checkbox" class="br-blocked-autoinput" /> Toujours ouvrir ce type de site dans un nouvel onglet</label>
         </div>
       </div>
     </div>
-    <div class="br-status"><span class="br-url"></span><span class="br-hint">Certains sites bloquent l'intégration → bouton ↗</span></div>
+    <div class="br-status"><span class="br-url"></span><span class="br-reader" hidden>📖 mode lecture (contenu via r.jina.ai)</span><span class="br-hint">Certains sites bloquent les cadres → lecteur intégré ou ↗</span></div>
   `;
   body.appendChild(app);
 
@@ -92,6 +92,7 @@ export function mount(body, winCtx, opts = {}) {
   const blockedTitleEl = app.querySelector('.br-blocked-title');
   const blockedUrlEl = app.querySelector('.br-blocked-url');
   const loadingEl = app.querySelector('.br-loading');
+  const readerEl = app.querySelector('.br-reader');
   const tablistEl = app.querySelector('.br-tablist');
   const secEl = app.querySelector('.br-sec');
 
@@ -107,9 +108,7 @@ export function mount(body, winCtx, opts = {}) {
     blockedEl.hidden = false;
     blockedTitleEl.textContent = reason;
     blockedUrlEl.textContent = current === HOME_URL ? '' : current;
-    const auto = app.querySelector('.br-blocked-autoinput');
-    auto.checked = winCtx.settings.autoOpenBlocked !== false;
-    app.querySelector('.br-blocked-open').focus();
+    app.querySelector('.br-blocked-reader').focus();
   }
 
   function bookmarks() {
@@ -141,6 +140,7 @@ export function mount(body, winCtx, opts = {}) {
     }
     clearTimeout(loadTimer);
     blockedByList = false;
+    if (tab) tab.reader = false;
     if (url === HOME_URL) {
       frame.removeAttribute('src');
       frame.srcdoc = HOME_SRCDOC;
@@ -150,7 +150,10 @@ export function mount(body, winCtx, opts = {}) {
       blockedByList = true;
       frame.removeAttribute('srcdoc');
       frame.removeAttribute('src');
-      if (winCtx.settings.autoOpenBlocked !== false) {
+      const mode = winCtx.settings.blockedMode || 'reader';
+      if (mode === 'reader') {
+        loadReader(url);
+      } else if (mode === 'tab') {
         const w = window.open(url, '_blank', 'noopener');
         if (w) {
           frame.srcdoc = openedSrcdoc(tabTitle(url), url);
@@ -158,7 +161,7 @@ export function mount(body, winCtx, opts = {}) {
           blockedEl.hidden = true;
           winCtx.notify(`↗ ${tabTitle(url)} ouvert dans un nouvel onglet (le site bloque les cadres)`, 'info', 7000);
         } else {
-          showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors) — popup bloquée, cliquez sur ↗.');
+          showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options) — popup refusée, choisissez le lecteur 📖 ou ↗.');
         }
       } else {
         showBlocked('Ce site bloque l\'affichage dans un cadre (X-Frame-Options / frame-ancestors).');
@@ -183,6 +186,20 @@ export function mount(body, winCtx, opts = {}) {
     fwdBtn.disabled = h.index >= h.stack.length - 1;
     renderBookmarks();
     renderTabs();
+    readerEl.hidden = !(tab && tab.reader);
+  }
+
+  function loadReader(url) {
+    const t = activeTab();
+    if (t) t.reader = true;
+    blockedByList = false;
+    frame.removeAttribute('srcdoc');
+    frame.src = readerUrl(url);
+    blockedEl.hidden = true;
+    loadingEl.hidden = false;
+    loadTimer = setTimeout(() => {
+      showBlocked('Le lecteur intégré n\'a pas répondu — essayez ↗ (nouvel onglet) ou réessayez.');
+    }, 25000);
   }
 
   function renderTabs() {
@@ -331,8 +348,8 @@ export function mount(body, winCtx, opts = {}) {
     forceFrame = true;
     load(current, false);
   });
-  app.querySelector('.br-blocked-autoinput').addEventListener('change', (ev) => {
-    winCtx.setSetting('autoOpenBlocked', ev.target.checked);
+  app.querySelector('.br-blocked-reader').addEventListener('click', () => {
+    loadReader(current);
   });
 
   frame.addEventListener('load', () => {

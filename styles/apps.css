@@ -1425,6 +1425,16 @@
   font-weight: 600;
 }
 
+.br-reader {
+  font-size: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  padding: 2px 9px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
 .br-status {
   display: flex;
   justify-content: space-between;

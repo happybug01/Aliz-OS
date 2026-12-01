@@ -1,4 +1,4 @@
-import { THEMES, WALLPAPERS, ACCENTS, UI_SCALES, DEVICE_MODES, formatBytes } from '../core/settings.js';
+import { THEMES, WALLPAPERS, ACCENTS, UI_SCALES, DEVICE_MODES, BLOCKED_MODES, formatBytes } from '../core/settings.js';
 import { treeSize, countNodes } from '../core/vfs.js';
 import { pickSaveFile, importSaveFile } from '../ui/saveui.js';
 import { loadAutosave } from '../ui/storage.js';
@@ -29,11 +29,8 @@ export function mount(body, winCtx) {
       </section>
       <section class="st-panel" data-panel="navigateur" hidden>
         <h2>Navigateur</h2>
-        <label class="st-field st-toggle">
-          <span>Ouvrir automatiquement les sites bloqués (X-Frame-Options) dans un nouvel onglet</span>
-          <input class="st-autoopen" type="checkbox" />
-        </label>
-        <p class="st-hint">Google, YouTube, GitHub, Facebook… interdisent l'affichage dans un cadre : avec ce réglage, AlizéOS les ouvre directement dans un <strong>vrai onglet de votre navigateur</strong> au lieu d'afficher un avertissement. Si le navigateur bloque la popup, l'avertissement réapparaît.</p>
+        <div class="st-field"><span>Sites bloqués (X-Frame-Options)</span><div class="st-segmented st-blockedmode"></div></div>
+        <p class="st-hint">Google, YouTube, GitHub, Facebook… interdisent l'affichage dans un cadre. <strong>Lecteur dans l'OS</strong> (recommandé) : le contenu du site est lu via un lecteur externe (r.jina.ai) et affiché <strong>dans AlizéOS</strong>, vous ne quittez jamais le système. <strong>Nouvel onglet</strong> : le site s'ouvre dans un vrai onglet de votre navigateur. <strong>Demander</strong> : choix à chaque fois.</p>
         <div class="st-field"><span>Moteur de recherche</span><span>Bing (affichable en cadre)</span></div>
         <div class="st-field"><span>Favoris</span><span>bouton ☆ dans la barre d'adresse du Navigateur</span></div>
       </section>
@@ -241,9 +238,17 @@ export function mount(body, winCtx) {
   autosaveToggle.checked = winCtx.settings.autosave;
   autosaveToggle.addEventListener('change', () => winCtx.setSetting('autosave', autosaveToggle.checked));
 
-  const autoopenToggle = app.querySelector('.st-autoopen');
-  autoopenToggle.checked = winCtx.settings.autoOpenBlocked !== false;
-  autoopenToggle.addEventListener('change', () => winCtx.setSetting('autoOpenBlocked', autoopenToggle.checked));
+  const blockedModeEl = app.querySelector('.st-blockedmode');
+  for (const m of BLOCKED_MODES) {
+    const b = document.createElement('button');
+    b.className = 'st-seg' + (winCtx.settings.blockedMode === m.id ? ' active' : '');
+    b.textContent = m.label;
+    b.addEventListener('click', () => {
+      winCtx.setSetting('blockedMode', m.id);
+      blockedModeEl.querySelectorAll('.st-seg').forEach((x) => x.classList.toggle('active', x === b));
+    });
+    blockedModeEl.appendChild(b);
+  }
 
   function refreshSaveInfo() {
     const raw = loadAutosave();

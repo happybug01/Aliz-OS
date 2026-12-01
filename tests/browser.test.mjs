@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -74,6 +74,11 @@ test('favoris : ajout sans doublon, suppression, sanitize', () => {
   assert.equal(removeBookmark(bm, 'https://a'), false);
   const clean = sanitizeBookmarks([{ name: 'x', url: 'https://x' }, { url: 'javascript:alert(1)' }, null, { url: 'https://x' }]);
   assert.deepEqual(clean, [{ name: 'x', url: 'https://x' }]);
+});
+
+test('readerUrl : préfixe lecteur framable (r.jina.ai renvoie text/plain sans X-Frame-Options)', () => {
+  assert.equal(readerUrl('https://example.com/a'), 'https://r.jina.ai/https://example.com/a');
+  assert.ok(READER_PREFIX.startsWith('https://r.jina.ai/'));
 });
 
 test('HOME_URL interne', () => {

@@ -44,8 +44,18 @@ export const DEFAULT_SETTINGS = Object.freeze({
   bookmarks: [],
   recentFiles: [],
   customWallpaper: '',
-  autoOpenBlocked: true
+  blockedMode: 'reader'
 });
+
+export const BLOCKED_MODES = [
+  { id: 'reader', label: 'Lecteur dans l\'OS' },
+  { id: 'tab', label: 'Nouvel onglet' },
+  { id: 'ask', label: 'Demander' }
+];
+
+export function isValidBlockedMode(v) {
+  return BLOCKED_MODES.some((m) => m.id === v);
+}
 
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 40;
 
@@ -81,7 +91,7 @@ export function sanitizeSettings(input) {
   if (typeof input.customWallpaper === 'string' && input.customWallpaper.startsWith('data:image/') && input.customWallpaper.length < 400000) {
     out.customWallpaper = input.customWallpaper;
   }
-  if (typeof input.autoOpenBlocked === 'boolean') out.autoOpenBlocked = input.autoOpenBlocked;
+  if (isValidBlockedMode(input.blockedMode)) out.blockedMode = input.blockedMode;
   return out;
 }
 

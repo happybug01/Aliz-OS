@@ -1,4 +1,4 @@
-const CACHE = 'alizeos-v1.3.1';
+const CACHE = 'alizeos-v1.3.2';
 const CORE = ['./', './index.html', './src/main.js', './styles/base.css'];
 
 self.addEventListener('install', (event) => {

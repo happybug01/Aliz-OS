@@ -9,6 +9,12 @@ export class BrowserError extends Error {
 export const SEARCH_ENGINE = 'https://www.bing.com/search?q=';
 export const HOME_URL = 'alizeos://start';
 
+export const READER_PREFIX = 'https://r.jina.ai/';
+
+export function readerUrl(url) {
+  return READER_PREFIX + String(url);
+}
+
 export const BLOCKED_HOSTS = [
   'google.com', 'amazon.com', 'youtube.com', 'youtu.be', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
   'tiktok.com', 'linkedin.com', 'reddit.com', 'pinterest.com', 'twitch.tv', 'discord.com',
@@ -93,7 +99,7 @@ export function createTabs() {
 }
 
 export function openTab(tabs, url) {
-  const t = { id: tabs.nextId++, url, history: createHistory() };
+  const t = { id: tabs.nextId++, url, history: createHistory(), reader: false };
   historyPush(t.history, url);
   tabs.list.push(t);
   tabs.activeId = t.id;
