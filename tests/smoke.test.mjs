@@ -39,13 +39,19 @@ test('fumée : les modules UI/apps s\'importent sans toucher au DOM à l\'import
   }
 });
 
-test('service worker : sw.js existe, enregistré par index.html, stratégie network-first', async () => {
+test('anti-cache : plus de service worker, import map versionnée sur tous les modules, nettoyage des vieux caches', async () => {
+  const { existsSync } = await import('node:fs');
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes("serviceWorker.register('./sw.js')"), 'enregistrement SW dans index.html');
-  const sw = await readFile(join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("cache: 'no-store'"), 'network-first (anti-cache)');
-  assert.ok(sw.includes('caches.match'), 'fallback cache hors-ligne');
-  assert.ok(sw.includes('alizeos-v'), 'cache versionné');
+  assert.ok(!existsSync(join(ROOT, 'sw.js')), 'sw.js supprimé (source de pages blanches par mélange de versions sur Pages)');
+  assert.ok(!html.includes('serviceWorker.register'), 'plus d\'enregistrement de SW');
+  assert.ok(html.includes('unregister'), 'désinscription des anciens SW au chargement');
+  assert.ok(html.includes('caches.delete'), 'suppression des anciens caches au chargement');
+  assert.ok(html.includes('type="importmap"'), 'import map présente');
+  const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(html.includes(`?v=${pkg.version}`), 'chaque module/CSS est servi avec ?v=<version> (cache-busting)');
+  assert.ok(html.includes('no-cache'), 'meta Cache-Control no-cache');
+  const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
+  assert.ok(seed.includes(`OS_VERSION = '${pkg.version}'`), 'OS_VERSION alignée sur package.json');
 });
 
 test('index.html référence uniquement des fichiers qui existent', async () => {
@@ -53,7 +59,7 @@ test('index.html référence uniquement des fichiers qui existent', async () => 
   const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 5, 'plusieurs ressources référencées');
   for (const ref of refs) {
-    await readFile(join(ROOT, ref.slice(2)), 'utf8');
+    await readFile(join(ROOT, ref.slice(2).split('?')[0]), 'utf8');
   }
   assert.ok(html.includes('type="module"'), 'script module');
   assert.ok(html.includes('lang="fr"'), 'lang fr');
