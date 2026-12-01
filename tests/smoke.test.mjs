@@ -151,7 +151,7 @@ test('régression navigateur : srcdoc ne doit plus écraser src (sinon aucune pa
   assert.ok(src.includes('isFramingBlocked'), 'sites connus pour bloquer les cadres détectés');
   assert.ok(src.includes('.br-blocked-open'), 'bouton « ouvrir dans un onglet » présent sur l\'écran bloqué');
   const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
-  assert.ok(!core.includes('duckduckgo.com/html'), 'moteur de recherche framable (DuckDuckGo envoie X-Frame-Options: SAMEORIGIN)');
+  assert.ok(/SEARCH_ENGINE = 'https:\/\/www\.bing\.com\/search\?q='/.test(core), 'moteur de recherche par défaut framable (Bing n\'envoie pas X-Frame-Options ; DDG si)');
 });
 
 test('navigateur à onglets + mode sombre forcé', async () => {

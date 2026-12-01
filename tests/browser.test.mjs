@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, SEARCH_APIS
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, searchYoutube, SEARCH_APIS, PIPED_APIS, parseSerpMarkdown, decodeBingRedirect
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -130,7 +130,110 @@ test('searchWeb : DDG + Wikipédia (CORS), dédoublonnage, plafond, repli à vid
   const r4 = await searchWeb('x', () => new Promise(() => {}), 60); // API qui ne répond JAMAIS
   assert.deepEqual(r4, [], 'API bloquée -> timeout -> liste vide (le spinner ne reste jamais figé)');
   assert.ok(Date.now() - t0 < 2000, 'le timeout coupe vite');
-  assert.ok(SEARCH_APIS.length === 2);
+  assert.ok(SEARCH_APIS.length >= 6, 'SERP r\u00e9elles (Bing/DDG/SearXNG/Startpage/Ecosia/Mojeek via r.jina.ai) en priorit\u00e9 + replis');
+});
+
+test('decodeBingRedirect : redirect ck/a u=a1 base64url -> vraie URL, sinon null', () => {
+  const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const enc = (u) => `https://www.bing.com/ck/a?!&&p=abc&u=a1${b64url(u)}&ntb=1`;
+  assert.equal(decodeBingRedirect(enc('https://mistral.ai/')), 'https://mistral.ai/');
+  assert.equal(decodeBingRedirect(enc('https://fr.wikipedia.org/wiki/AlizéOS')), 'https://fr.wikipedia.org/wiki/AlizéOS', 'UTF-8 décodé');
+  assert.equal(decodeBingRedirect('https://www.bing.com/search?q=x'), null, 'pas un redirect ck/a');
+  assert.equal(decodeBingRedirect('https://example.com/'), null, 'pas bing');
+  assert.equal(decodeBingRedirect('https://www.bing.com/ck/a?!&&p=abc&ntb=1'), null, 'sans u=a1');
+});
+
+test('parseSerpMarkdown : extrait les vrais résultats d\'un SERP Bing (liens ck/a, fil d\'Ariane, Read more, nav)', () => {
+  const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const ck = (u) => `https://www.bing.com/ck/a?!&&p=abc&u=a1${b64url(u)}&ntb=1`;
+  const md = [
+    'Title: mistral ai - Bing',
+    '',
+    '[Skip to content](https://www.bing.com/search?q=mistral+ai#)',
+    '![Image 1: Close](https://r.bing.com/rp/x.svg)',
+    '*   [All](https://www.bing.com/?scope=web&FORM=HDRSC1)',
+    '*   [Images](https://www.bing.com/ck/a?!&&p=abc&u=a1' + b64url('/images/search?q=x') + '&ntb=1)',
+    '[Résultats classés par pertinence · En savoir plus](https://help.bing.microsoft.com/#apex/18/fr/10020/-1)',
+    '1.   [![Image 12](https://th.bing.com/th/id/x) mistral.ai https://mistral.ai]( ' + ck('https://mistral.ai/') + ')',
+    '## [**Mistral** | #1 in Sovereign AI]( ' + ck('https://mistral.ai/') + ')',
+    '',
+    'Mistral AI builds frontier open-weight models you own. …[Lire la suite]( ' + ck('https://mistral.ai/') + ')',
+    '2.   [![Image 13](https://th.bing.com/th/id/y) en.wikipedia.org https://en.wikipedia.org › wiki › Mistral_AI]( ' + ck('https://en.wikipedia.org/wiki/Mistral_AI') + ')',
+    '## [**Mistral** AI - **Wikipedia**]( ' + ck('https://en.wikipedia.org/wiki/Mistral_AI') + ')',
+    '',
+    'Mistral AI SAS is a French artificial intelligence company. …[Read more]( ' + ck('https://en.wikipedia.org/wiki/Mistral_AI') + ')',
+    '3.   #### Pagination'
+  ].join('\n');
+  const r = parseSerpMarkdown(md, 16);
+  assert.equal(r.length, 2, 'nav/fil d\'Ariane/Read more filtrés, dédoublonnés par URL');
+  assert.equal(r[0].url, 'https://mistral.ai/');
+  assert.equal(r[0].title, 'Mistral | #1 in Sovereign AI', 'titre nettoyé du gras markdown, pas le fil d\'Ariane');
+  assert.match(r[0].snippet, /frontier open-weight models/, 'snippet réel extrait');
+  assert.equal(r[1].url, 'https://en.wikipedia.org/wiki/Mistral_AI');
+  assert.match(r[1].snippet, /French artificial intelligence/);
+  assert.ok(r.every((x) => /^https?:\/\//.test(x.url) && x.title && !/bing\.com/.test(x.url)), 'que des liens externes');
+  assert.deepEqual(parseSerpMarkdown(''), []);
+  assert.deepEqual(parseSerpMarkdown('pas de lien ici'), []);
+  const many = parseSerpMarkdown(Array.from({ length: 30 }, (_, i) => `## [Result number ${i}](https://site${i}.example/page)`).join('\n'), 16);
+  assert.equal(many.length, 16, 'plafond respecté');
+});
+
+test('parseSerpMarkdown : SERP DuckDuckGo (liens l/?uddg=)', () => {
+  const md = [
+    '[DuckDuckGo](https://duckduckgo.com/)',
+    '[Example result](//duckduckgo.com/l/?uddg=' + encodeURIComponent('https://example.com/page') + '&rut=abc)',
+    'A great snippet about the example page.',
+    '[Second](https://duckduckgo.com/l/?uddg=' + encodeURIComponent('https://deuxieme.fr/') + ')'
+  ].join('\n');
+  const r = parseSerpMarkdown(md);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].url, 'https://example.com/page');
+  assert.equal(r[0].title, 'Example result');
+  assert.match(r[0].snippet, /great snippet/);
+  assert.equal(r[1].url, 'https://deuxieme.fr/');
+});
+
+test('searchYoutube : API Piped (CORS *) en chaîne, parsing des streams, repli vide', async () => {
+  const pipedOk = { items: [
+    { type: 'stream', url: '/watch?v=abc123', title: 'Tuto Python 1' },
+    { type: 'channel', url: '/channel/UCxyz', title: 'chaîne (ignorée)' },
+    { type: 'stream', url: '/watch?v=def456', title: 'Tuto Python 2' },
+    { type: 'stream', url: '/watch?v=abc123', title: 'doublon (ignoré)' },
+    { type: 'stream', url: '/watch?list=PL1&v=ghi789', title: 'Tuto Python 3' },
+    { type: 'stream', url: '/watch?v=jkl012', title: 'Tuto Python 4' },
+    { type: 'stream', url: '/watch?v=mno345', title: 'Tuto Python 5' }
+  ] };
+  const mock = async (url) => {
+    if (String(url).includes('piped.private.coffee')) return { ok: false, json: async () => ({}) }; // 1ère instance en panne
+    if (String(url).includes('/search?')) return { ok: true, json: async () => pipedOk };
+    return { ok: false, json: async () => ({}) };
+  };
+  const r = await searchYoutube('tuto python', mock, 2000);
+  assert.equal(r.length, 5, 'streams uniquement, dédoublés');
+  assert.deepEqual(r.map((x) => x.url), ['https://www.youtube.com/watch?v=abc123', 'https://www.youtube.com/watch?v=def456', 'https://www.youtube.com/watch?v=ghi789', 'https://www.youtube.com/watch?v=jkl012', 'https://www.youtube.com/watch?v=mno345']);
+  assert.equal(r[0].title, 'Tuto Python 1');
+  const cards = youtubeVideoCards(r);
+  assert.equal(cards.length, 5);
+  assert.ok(cards[0].thumb.includes('i.ytimg.com/vi/abc123'));
+  const r2 = await searchYoutube('x', async () => { throw new Error('offline'); }, 500);
+  assert.deepEqual(r2, [], 'toutes les instances HS -> liste vide');
+  const few = await searchYoutube('x', async (url) => String(url).includes('/search?') ? { ok: true, json: async () => ({ items: [{ type: 'stream', url: '/watch?v=1', title: 'un seul' }] }) } : { ok: false }, 500);
+  assert.deepEqual(few, [], 'moins de 4 résultats -> on essaie l\'instance suivante puis vide');
+  assert.ok(PIPED_APIS.length >= 3);
+});
+
+test('searchWeb : source SERP r.jina.ai en priorité (mock), repli API ensuite', async () => {
+  const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const ck = (u) => `https://www.bing.com/ck/a?u=a1${b64url(u)}`;
+  const serpMd = '## [Vrai résultat Bing]( ' + ck('https://vrai.example/page') + ')\n\nLe contenu réel de la page…';
+  const mock = async (url) => {
+    if (String(url).includes('r.jina.ai')) return { ok: true, text: async () => serpMd };
+    if (String(url).includes('api.duckduckgo.com')) return { ok: true, json: async () => ({ AbstractText: 'résumé', AbstractURL: 'https://exemple.com/a', Heading: 'Exemple', RelatedTopics: [] }) };
+    return { ok: false, json: async () => ({}), text: async () => '' };
+  };
+  const r = await searchWeb('test', mock, 3000);
+  assert.equal(r[0].url, 'https://vrai.example/page', 'résultat SERP réel en tête');
+  assert.equal(r[0].title, 'Vrai résultat Bing');
 });
 
 test('tabTitle : onglet de recherche interne', () => {

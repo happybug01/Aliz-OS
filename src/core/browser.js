@@ -15,6 +15,112 @@ export function readerUrl(url) {
   return READER_PREFIX + String(url);
 }
 
+const SERP_SKIP_HOSTS = new Set([
+  'bing.com', 'r.bing.com', 'th.bing.com', 'microsoft.com', 'live.com',
+  'r.jina.ai', 'duckduckgo.com', 'mojeek.com', 'w3.org'
+]);
+
+const SERP_SKIP_TITLES = /^(read more|lire la suite|en savoir plus|voir plus|lire plus|découvrir|plus|lire|skip to content|open links in new tab|any time|all|image|images|video|videos|maps?|news|shopping|ai mode|more|next|previous|pagination|privacy policy|terms of use|sign in|log in|rewards)$/i;
+
+function isSerpSkipHost(host) {
+  const h = host.toLowerCase().replace(/^www\./, '');
+  for (const s of SERP_SKIP_HOSTS) {
+    if (h === s || h.endsWith(`.${s}`)) return true;
+  }
+  return false;
+}
+
+export function decodeBingRedirect(url) {
+  try {
+    const u = new URL(url);
+    if (!/^(www\.)?bing\.com$/.test(u.hostname.toLowerCase())) return null;
+    if (!u.pathname.startsWith('/ck/a')) return null;
+    const m = u.search.match(/[?&]u=a1([A-Za-z0-9_-]+)/);
+    if (!m) return null;
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function resolveSerpLink(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase();
+  if (/^(www\.)?bing\.com$/.test(host)) return decodeBingRedirect(rawUrl);
+  if (/duckduckgo\.com$/.test(host)) {
+    const uddg = u.searchParams.get('uddg');
+    return uddg && /^https?:\/\//.test(uddg) ? uddg : null;
+  }
+  if (isSerpSkipHost(host)) return null;
+  return rawUrl;
+}
+
+function cleanSerpTitle(t) {
+  return String(t || '').replace(/\*\*/g, '').replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanSerpSnippet(t) {
+  return String(t || '')
+    .replace(/!?\[[^\]]*\]\([^)\s]*\)/g, ' ')
+    .replace(/[*#>`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[…\s]+$/, '')
+    .trim();
+}
+
+export function parseSerpMarkdown(md, limit = 16) {
+  const text = String(md || '');
+  const linkRe = /(?<!!)\[([^\]]*)\]\(\s*(?:(https?):)?\/\/([^)\s]+?)\s*\)/g;
+  const matches = [...text.matchAll(linkRe)].map((m) => ({
+    0: m[0],
+    index: m.index,
+    1: m[1],
+    2: `${m[2] || 'https'}://${m[3]}`
+  }));
+  const byUrl = new Map();
+  const order = [];
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    const url = resolveSerpLink(m[2]);
+    if (!url || !/^https?:\/\//.test(url)) continue;
+    let host;
+    try { host = new URL(url).hostname.toLowerCase(); } catch { continue; }
+    if (isSerpSkipHost(host)) continue;
+    const key = url.split('#')[0].replace(/\/$/, '');
+    const title = cleanSerpTitle(m[1]);
+    const isGoodTitle = !!title && !SERP_SKIP_TITLES.test(title) && !title.includes('://') && title.length >= 6;
+    let entry = byUrl.get(key);
+    if (!entry) {
+      entry = { title: '', good: false, url, snippet: '' };
+      byUrl.set(key, entry);
+      order.push(entry);
+    }
+    if (isGoodTitle && !entry.good) {
+      entry.title = title;
+      entry.good = true;
+    } else if (!entry.title && title && !SERP_SKIP_TITLES.test(title) && title.length >= 4) {
+      entry.title = title;
+    }
+    if (isGoodTitle && !entry.snippet) {
+      const after = text.slice(m.index + m[0].length, matches[i + 1] ? matches[i + 1].index : m.index + m[0].length + 500);
+      const snip = cleanSerpSnippet(after);
+      if (snip.length >= 20) entry.snippet = snip;
+    }
+  }
+  const out = [];
+  for (const e of order) {
+    if (!e.title) continue;
+    out.push({ title: e.title.slice(0, 140), url: e.url, snippet: e.snippet.slice(0, 220) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export const BLOCKED_HOSTS = [
   'google.com', 'amazon.com', 'youtube.com', 'youtu.be', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
   'tiktok.com', 'linkedin.com', 'reddit.com', 'pinterest.com', 'twitch.tv', 'discord.com',
@@ -67,6 +173,54 @@ export function normalizeUrl(input) {
 }
 
 export const SEARCH_APIS = [
+  {
+    name: 'Bing via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://www.bing.com/search?q=${encodeURIComponent(q)}&count=30&setlang=fr-FR&cc=fr`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
+  {
+    name: 'DuckDuckGo HTML via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
+  {
+    name: 'SearXNG via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://searx.be/search?q=${encodeURIComponent(q)}`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
+  {
+    name: 'Startpage via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://www.startpage.com/sp/search?query=${encodeURIComponent(q)}`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
+  {
+    name: 'Ecosia via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://www.ecosia.org/search?q=${encodeURIComponent(q)}`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
+  {
+    name: 'Mojeek via r.jina.ai',
+    run: async (q, f) => {
+      const r = await f(`${READER_PREFIX}https://www.mojeek.com/search?q=${encodeURIComponent(q)}`, { headers: { accept: 'text/plain' } });
+      if (!r.ok) return [];
+      return parseSerpMarkdown(await r.text(), 16);
+    }
+  },
   {
     name: 'DuckDuckGo',
     run: async (q, f) => {
@@ -123,6 +277,39 @@ export async function searchWeb(query, fetchImpl, timeoutMs = 8000) {
     if (results.length >= 8) break;
   }
   return results;
+}
+
+export const PIPED_APIS = [
+  'https://api.piped.private.coffee',
+  'https://pipedapi.kavin.rocks',
+  'https://api.piped.yt',
+  'https://pipedapi.reallyaweso.me',
+  'https://pipedapi.leptons.xyz',
+  'https://pipedapi-libre.kavin.rocks'
+];
+
+export async function searchYoutube(query, fetchImpl, timeoutMs = 4000) {
+  const f = fetchImpl || ((...a) => fetch(...a));
+  for (const base of PIPED_APIS) {
+    try {
+      const r = await withTimeout(f(`${base}/search?q=${encodeURIComponent(query)}&filter=videos`, { headers: { accept: 'application/json' } }), timeoutMs);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const items = Array.isArray(d && d.items) ? d.items : [];
+      const out = [];
+      const seen = new Set();
+      for (const it of items) {
+        if (!it || it.type !== 'stream' || !it.url) continue;
+        const id = (String(it.url).match(/[?&]v=([^&]+)/) || [])[1];
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push({ title: String(it.title || id), url: `https://www.youtube.com/watch?v=${id}` });
+        if (out.length >= 12) break;
+      }
+      if (out.length >= 4) return out;
+    } catch { /* instance suivante */ }
+  }
+  return [];
 }
 
 export function youtubeVideoCards(results) {

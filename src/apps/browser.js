@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, SEARCH_ENGINE } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, searchYoutube, SEARCH_ENGINE } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -106,7 +106,7 @@ body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,
 .foot a{color:#7c6cff}
 </style></head><body>
 <h1 class="h">🔍 Résultats pour <span class="q">${esc(query)}</span></h1>
-<p class="sub">${results.length} résultat(s) — DuckDuckGo + Wikipédia (API avec CORS) · les liens s'ouvrent <strong>dans AlizéOS</strong></p>
+<p class="sub">${results.length} résultat(s) extraits en direct de Bing (via r.jina.ai) · les liens s'ouvrent <strong>dans AlizéOS</strong></p>
 ${rows}
 <p class="foot">Voir tous les résultats sur <a href="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" data-url="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" class="r">Bing dans le cadre</a> · Astuce : un lien <code>youtube.com/watch?v=…</code> se lit en vidéo dans l'OS ▶️</p>
 <script>
@@ -263,14 +263,17 @@ export function mount(body, winCtx, opts = {}) {
     blockedEl.hidden = true;
     loadingEl.hidden = false;
     renderTabs();
-    let results = [];
-    try {
-      results = await searchWeb(query + ' youtube vidéo', undefined, 5000);
-    } catch {
-      results = [];
+    let cards = youtubeVideoCards(await searchYoutube(query, undefined, 4500));
+    if (!cards.length) {
+      let results = [];
+      try {
+        results = await searchWeb(query + ' youtube video', undefined, 5000);
+      } catch {
+        results = [];
+      }
+      cards = youtubeVideoCards(results);
     }
     loadingEl.hidden = true;
-    const cards = youtubeVideoCards(results);
     const t2 = activeTab();
     if (t2 && t2.url === current) {
       frame.removeAttribute('src');
@@ -498,6 +501,7 @@ export function mount(body, winCtx, opts = {}) {
   }
 
   address.addEventListener('focus', () => address.select());
+  address.addEventListener('click', () => address.select());
   address.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
