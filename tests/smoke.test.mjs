@@ -213,6 +213,15 @@ test('navigateur : le spinner de chargement ne peut JAMAIS rester figé', async 
   assert.ok(core.includes('withTimeout') && core.includes('timeoutMs = 8000'), 'chaque API de recherche a un timeout (8 s)');
 });
 
+test('hub YouTube : résultats VIDÉO (pas Wikipédia), cartes OS sombres, liens jouables, Bing Vidéo en cadre', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('videosSrcdoc') && app.includes('renderYoutubeSearch'), 'page de résultats vidéo interne (cartes sombres + miniatures i.ytimg.com)');
+  assert.ok(app.includes("'alizeos-ytsearch'"), 'le hub envoie les recherches vers la recherche vidéo YouTube');
+  assert.ok(app.includes('youtu.be') && app.includes('alizeos-nav'), 'un lien YouTube collé dans le hub est lu directement (pas une recherche)');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('youtubeVideoCards') && core.includes('bingVideosUrl'), 'extraction des vidéos des résultats + Bing Vidéo (framable, vérifié sans XFO)');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

@@ -125,6 +125,25 @@ export async function searchWeb(query, fetchImpl, timeoutMs = 8000) {
   return results;
 }
 
+export function youtubeVideoCards(results) {
+  const seen = new Set();
+  const out = [];
+  for (const r of results || []) {
+    const emb = r && r.url ? youtubeEmbedUrl(r.url) : null;
+    if (!emb) continue;
+    const id = emb.split('/embed/')[1];
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ title: r.title || id, url: `https://www.youtube.com/watch?v=${id}`, id, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+export function bingVideosUrl(query) {
+  return `https://www.bing.com/videos/search?q=${encodeURIComponent(query)}`;
+}
+
 export function youtubeHubQuery(url) {
   let u;
   try {

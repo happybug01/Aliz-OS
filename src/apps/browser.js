@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery, searchWeb, SEARCH_ENGINE } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, SEARCH_ENGINE } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -66,7 +66,15 @@ button{height:42px;border-radius:10px;border:none;background:#7c6cff;color:#fff;
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   var q = document.getElementById('q').value.trim();
-  if (q) parent.postMessage({ type: 'alizeos-search', q: 'site:youtube.com ' + q }, '*');
+  if (!q) return;
+  var u = q;
+  var isLink = u.indexOf('youtube.com') !== -1 || u.indexOf('youtu.be') !== -1;
+  if (isLink && u.indexOf('http://') !== 0 && u.indexOf('https://') !== 0) u = 'https://' + u;
+  if (isLink) {
+    parent.postMessage({ type: 'alizeos-nav', url: u }, '*');
+  } else {
+    parent.postMessage({ type: 'alizeos-ytsearch', q: q }, '*');
+  }
 });
 document.getElementById('ext').addEventListener('click', function () {
   parent.postMessage({ type: 'alizeos-ext', url: 'https://www.youtube.com/' }, '*');
@@ -107,6 +115,50 @@ document.querySelectorAll('a.r').forEach(function (a) {
 });
 document.querySelectorAll('.rx').forEach(function (b) {
   b.addEventListener('click', function () { parent.postMessage({ type: 'alizeos-ext', url: b.getAttribute('data-url') }, '*'); });
+});
+<\/script></body></html>`;
+}
+
+function videosSrcdoc(query, cards) {
+  const grid = cards.map((c) => `
+    <a class="card r" href="${esc(c.url)}" data-url="${esc(c.url)}">
+      <span class="th"><img src="${esc(c.thumb)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('nothumb')"><span class="play">▶</span></span>
+      <span class="ct">${esc(c.title)}</span>
+      <span class="cu">youtube.com/watch?v=${esc(c.id)}</span>
+    </a>`).join('');
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#1a1030);color:#eef1ff;margin:0;min-height:100vh;padding:22px 26px}
+.h{font-size:20px;font-weight:800;margin:0 0 4px}.h .q{color:#ff4d4d}
+.sub{color:#9aa3c0;font-size:12.5px;margin:0 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden;color:inherit;text-decoration:none;display:flex;flex-direction:column}
+.card:hover{background:rgba(255,255,255,.1);border-color:rgba(255,77,77,.5)}
+.th{position:relative;display:block;aspect-ratio:16/9;background:#000}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th.nothumb img{display:none}
+.play{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;color:#fff;text-shadow:0 2px 12px #000;opacity:.9}
+.ct{font-size:13px;font-weight:600;padding:9px 11px 2px;line-height:1.35;color:#eef1ff}
+.cu{font-size:10.5px;color:#9aa3c0;font-family:monospace;padding:0 11px 10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.btn{background:#7c6cff;color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.alt{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#c7cdea;font-weight:600}
+.foot{font-size:12px;color:#5b6480;margin-top:8px}.foot a{color:#7c6cff}
+.empty{color:#9aa3c0;font-size:13px;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.15);border-radius:12px;padding:14px}
+</style></head><body>
+<h1 class="h">▶️ Vidéos YouTube pour <span class="q">${esc(query)}</span></h1>
+<p class="sub">${cards.length ? cards.length + ' vidéo(s) trouvée(s) — cliquez : la lecture se fait DANS AlizéOS ▶️' : 'Recherche de vidéos YouTube…'}</p>
+${cards.length ? `<div class="grid">${grid}</div>` : '<div class="empty">Aucun lien vidéo direct trouvé via l\'API — utilisez le bouton ci-dessous pour les résultats vidéo complets (Bing Vidéo, affiché dans le cadre).</div>'}
+<div class="actions">
+  <a class="btn r" data-url="${esc(bingVideosUrl(query))}" href="${esc(bingVideosUrl(query))}">▶ Résultats vidéo complets (Bing, dans le cadre)</a>
+  <button class="btn alt" id="web">🔍 Résultats web dans l'OS</button>
+</div>
+<p class="foot">Astuce : collez directement un lien <code>youtube.com/watch?v=…</code> dans la barre d'adresse → la vidéo se lit ici. <a href="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" data-url="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" class="r">Bing web dans le cadre</a></p>
+<script>
+document.querySelectorAll('a.r').forEach(function (a) {
+  a.addEventListener('click', function (e) { e.preventDefault(); parent.postMessage({ type: 'alizeos-nav', url: a.getAttribute('data-url') }, '*'); });
+});
+document.getElementById('web').addEventListener('click', function () {
+  parent.postMessage({ type: 'alizeos-search', q: ${JSON.stringify(query)} }, '*');
 });
 <\/script></body></html>`;
 }
@@ -196,6 +248,34 @@ export function mount(body, winCtx, opts = {}) {
       return;
     }
     load(res.type === 'internal' ? HOME_URL : res.url, true);
+  }
+
+  async function renderYoutubeSearch(query, push = true) {
+    const tab = activeTab();
+    current = 'alizeos://recherche?q=' + encodeURIComponent('▶ ' + query);
+    if (tab) {
+      tab.url = current;
+      if (push) historyPush(tab.history, current);
+    }
+    address.value = query;
+    urlEl.textContent = `Vidéos YouTube pour « ${query} »`;
+    readerEl.hidden = true;
+    blockedEl.hidden = true;
+    loadingEl.hidden = false;
+    renderTabs();
+    let results = [];
+    try {
+      results = await searchWeb(query + ' youtube vidéo', undefined, 5000);
+    } catch {
+      results = [];
+    }
+    loadingEl.hidden = true;
+    const cards = youtubeVideoCards(results);
+    const t2 = activeTab();
+    if (t2 && t2.url === current) {
+      frame.removeAttribute('src');
+      frame.srcdoc = videosSrcdoc(query, cards);
+    }
   }
 
   async function renderSearch(query, push = true) {
@@ -466,11 +546,14 @@ export function mount(body, winCtx, opts = {}) {
   window.addEventListener('message', onMsg);
   function onMsg(ev) {
     if (ev.data && ev.data.type === 'alizeos-nav') go(ev.data.url);
-    if (ev.data && ev.data.type === 'alizeos-ext' && typeof ev.data.url === 'string' && /^https?:\/\//.test(ev.data.url)) {
+    if (ev.data && ev.data.type === 'alizeos-ext' && typeof ev.data.url === 'string' && (ev.data.url.indexOf('https://') === 0 || ev.data.url.indexOf('http://') === 0)) {
       window.open(ev.data.url, '_blank', 'noopener');
     }
     if (ev.data && ev.data.type === 'alizeos-search' && typeof ev.data.q === 'string' && ev.data.q.trim()) {
       renderSearch(ev.data.q.trim());
+    }
+    if (ev.data && ev.data.type === 'alizeos-ytsearch' && typeof ev.data.q === 'string' && ev.data.q.trim()) {
+      renderYoutubeSearch(ev.data.q.trim());
     }
   }
 

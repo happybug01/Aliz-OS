@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery, searchWeb, SEARCH_APIS
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery, youtubeVideoCards, bingVideosUrl, searchWeb, SEARCH_APIS
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -136,6 +136,21 @@ test('searchWeb : DDG + Wikipédia (CORS), dédoublonnage, plafond, repli à vid
 test('tabTitle : onglet de recherche interne', () => {
   assert.equal(tabTitle('alizeos://recherche?q=alizeos'), '🔍 alizeos');
   assert.equal(tabTitle(HOME_URL), 'Accueil');
+});
+
+test('youtubeVideoCards : extrait les vidéos YouTube des résultats (id + miniature + lien watch)', () => {
+  const cards = youtubeVideoCards([
+    { title: 'Vidéo 1', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    { title: 'Vidéo 1 bis', url: 'https://youtu.be/dQw4w9WgXcQ' },
+    { title: 'Article', url: 'https://fr.wikipedia.org/wiki/X' },
+    { title: 'Vidéo 2', url: 'https://www.youtube.com/shorts/aqz-KE-bpKQ' }
+  ]);
+  assert.equal(cards.length, 2, 'dédoublonnage + filtrage non-YouTube');
+  assert.deepEqual(cards[0], { title: 'Vidéo 1', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', id: 'dQw4w9WgXcQ', thumb: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
+  assert.equal(cards[1].id, 'aqz-KE-bpKQ');
+  assert.equal(bingVideosUrl('salut le monde'), 'https://www.bing.com/videos/search?q=salut%20le%20monde');
+  assert.deepEqual(youtubeVideoCards([]), []);
+  assert.deepEqual(youtubeVideoCards(null), []);
 });
 
 test('HOME_URL interne', () => {
