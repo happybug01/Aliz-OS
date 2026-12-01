@@ -46,6 +46,7 @@ export function mountWindows(ctx, container, hooks = {}) {
       let el = els.get(win.id);
       if (!el) {
         el = buildWindow(win);
+        if (!el) continue;
         els.set(win.id, el);
         layer.appendChild(el);
         requestAnimationFrame(() => el.classList.add('win-enter'));
@@ -138,7 +139,17 @@ export function mountWindows(ctx, container, hooks = {}) {
       },
       close: () => api.close(win.id)
     };
-    const cleanup = LOADERS[win.appId](body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
+    els.set(win.id, el);
+    let cleanup = null;
+    try {
+      cleanup = LOADERS[win.appId](body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
+    } catch (err) {
+      els.delete(win.id);
+      try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }
+      console.error(`[AlizéOS] échec du montage de ${win.appId}:`, err);
+      if (ctx.notify) ctx.notify(`« ${app.name} » n'a pas pu démarrer : ${err.message}`, 'error');
+      return null;
+    }
     mounts.set(win.id, { cleanup, appId: win.appId });
     return el;
   }

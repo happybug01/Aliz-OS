@@ -124,6 +124,17 @@ test('régression menu Démarrer : la grille 2 colonnes ne déborde pas du panne
   assert.ok(/body\.mobile \.startmenu-grid\s*{[^}]*minmax\(0,\s*1fr\)/.test(base), 'grille mobile aussi en minmax(0,1fr)');
 });
 
+test('régression stack overflow : buildWindow enregistre l\'élément AVANT le montage de l\'app', async () => {
+  const src = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  const buildBody = src.slice(src.indexOf('function buildWindow'));
+  const loaderCall = buildBody.indexOf('LOADERS[win.appId](');
+  const registerBefore = buildBody.indexOf('els.set(win.id, el)');
+  assert.ok(registerBefore !== -1 && loaderCall !== -1 && registerBefore < loaderCall, 'els.set avant l\'appel du loader (évite la récursion infinie via setTitle→sync)');
+  assert.ok(/try\s*{[\s\S]*?LOADERS\[win\.appId\][\s\S]*?catch/.test(buildBody), 'loader protégé par try/catch');
+  assert.ok(/wm\.closeWindow\(ctx\.wm, win\.id\)/.test(buildBody), 'fenêtre orpheline retirée si le montage plante');
+  assert.ok(/if \(!el\) continue;/.test(src), 'sync saute une fenêtre dont le montage a échoué');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);
