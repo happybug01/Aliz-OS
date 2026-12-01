@@ -194,6 +194,16 @@ test('navigateur : la page d\'accueil YouTube a son hub DANS l\'OS (pas d\'erreu
   assert.ok(core.includes('export function youtubeHubQuery'), 'détection accueil/results YouTube dans le core');
 });
 
+test('navigateur : page de résultats interne stylée OS, liens routés dans l\'OS', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('resultsSrcdoc') && app.includes('renderSearch'), 'recherche -> page de résultats interne (srcdoc sombre)');
+  assert.ok(app.includes("'alizeos-search'"), 'le hub YouTube recherche via la page interne');
+  assert.ok(app.includes("alizeos://recherche"), 'historique gère les pages de recherche');
+  const core = await readFile(join(ROOT, 'src/core/browser.js'), 'utf8');
+  assert.ok(core.includes('api.duckduckgo.com') && core.includes('origin=*'), 'API avec CORS (DDG ACAO:*, Wikipédia origin=*) — vérifié');
+  assert.ok(core.includes('export async function searchWeb'), 'récupération des résultats côté OS');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

@@ -66,6 +66,57 @@ export function normalizeUrl(input) {
   return { type: 'search', url: SEARCH_ENGINE + encodeURIComponent(raw) };
 }
 
+export const SEARCH_APIS = [
+  {
+    name: 'DuckDuckGo',
+    run: async (q, f) => {
+      const r = await f(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1`, { headers: { accept: 'application/json' } });
+      if (!r.ok) return [];
+      const d = await r.json();
+      const out = [];
+      if (d.AbstractURL && d.AbstractText) out.push({ title: d.Heading || q, url: d.AbstractURL, snippet: d.AbstractText });
+      for (const t of d.RelatedTopics || []) {
+        for (const it of t.Topics || [t]) {
+          if (it.FirstURL && it.Text) out.push({ title: it.Text, url: it.FirstURL, snippet: it.Text });
+        }
+      }
+      return out;
+    }
+  },
+  {
+    name: 'Wikipédia',
+    run: async (q, f) => {
+      const r = await f(`https://fr.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=10&format=json&origin=*`, { headers: { accept: 'application/json' } });
+      if (!r.ok) return [];
+      const d = await r.json();
+      return (d.query?.search || []).map((x) => ({
+        title: x.title,
+        url: `https://fr.wikipedia.org/wiki/${encodeURIComponent(String(x.title).replace(/ /g, '_'))}`,
+        snippet: String(x.snippet || '').replace(/<[^>]+>/g, '')
+      }));
+    }
+  }
+];
+
+export async function searchWeb(query, fetchImpl) {
+  const f = fetchImpl || ((...a) => fetch(...a));
+  const seen = new Set();
+  const results = [];
+  for (const api of SEARCH_APIS) {
+    try {
+      const items = await api.run(query, f);
+      for (const it of items) {
+        if (!it || !/^https?:\/\//.test(it.url) || !it.title || seen.has(it.url)) continue;
+        seen.add(it.url);
+        results.push({ title: String(it.title).slice(0, 140), url: it.url, snippet: String(it.snippet || '').slice(0, 220) });
+        if (results.length >= 16) break;
+      }
+    } catch { /* API suivante */ }
+    if (results.length >= 8) break;
+  }
+  return results;
+}
+
 export function youtubeHubQuery(url) {
   let u;
   try {
@@ -114,8 +165,15 @@ export function tabHost(url) {
 }
 
 export function tabTitle(url) {
-  if (url === HOME_URL || String(url).startsWith('alizeos://')) return 'Accueil';
-  return tabHost(url) || String(url);
+  if (url === HOME_URL) return 'Accueil';
+  const str = String(url);
+  if (str.startsWith('alizeos://recherche')) {
+    try {
+      return '🔍 ' + (new URL(str).searchParams.get('q') || '').slice(0, 28);
+    } catch { /* ignore */ }
+  }
+  if (str.startsWith('alizeos://')) return 'Accueil';
+  return tabHost(url) || str;
 }
 
 export function faviconUrl(url) {

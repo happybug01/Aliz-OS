@@ -4,7 +4,7 @@ import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS, BLOCKED_HOST_PATTERNS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
   addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
-  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel, readerUrl, READER_PREFIX, youtubeEmbedUrl, youtubeHubQuery, searchWeb, SEARCH_APIS
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -105,6 +105,33 @@ test('youtubeHubQuery : accueil et résultats → hub dans l\'OS, le reste → n
   assert.equal(youtubeHubQuery('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), null, 'les vidéos passent par l\'embed, pas le hub');
   assert.equal(youtubeHubQuery('https://example.com/'), null);
   assert.equal(youtubeHubQuery('alizeos://start'), null);
+});
+
+test('searchWeb : DDG + Wikipédia (CORS), dédoublonnage, plafond, repli à vide', async () => {
+  const mock = (map) => async (url) => {
+    for (const [k, v] of Object.entries(map)) {
+      if (String(url).includes(k)) return { ok: true, json: async () => v };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  const ddg = { AbstractText: 'résumé', AbstractURL: 'https://exemple.com/a', Heading: 'Exemple', RelatedTopics: [{ FirstURL: 'https://exemple.com/a', Text: 'doublon' }, { Text: 'sans url' }, { FirstURL: 'https://youtu.be/xyz', Text: 'vidéo' }] };
+  const wiki = { query: { search: [{ title: 'Navigateur web', snippet: '<b>Un</b> navigateur' }, { title: 'Exemple', snippet: '' }] } };
+  const r1 = await searchWeb('test', mock({ 'api.duckduckgo.com': ddg, 'fr.wikipedia.org': wiki }));
+  assert.ok(r1.some((r) => r.url === 'https://exemple.com/a' && r.title === 'Exemple'), 'résumé DDG en tête');
+  assert.equal(r1.filter((r) => r.url === 'https://exemple.com/a').length, 1, 'pas de doublon');
+  assert.ok(r1.some((r) => r.url === 'https://fr.wikipedia.org/wiki/Navigateur_web'), 'résultat Wikipédia');
+  assert.ok(r1.every((r) => /^https?:\/\//.test(r.url) && r.title), 'que des liens http(s) avec titre');
+  assert.ok(r1.find((r) => r.url === 'https://fr.wikipedia.org/wiki/Navigateur_web').snippet === 'Un navigateur', 'snippet nettoyé du HTML');
+  const r2 = await searchWeb('x', mock({ 'api.duckduckgo.com': ddg })); // wiki 404 -> ignorée
+  assert.ok(r2.length >= 2);
+  const r3 = await searchWeb('x', async () => { throw new Error('offline'); });
+  assert.deepEqual(r3, [], 'tout en panne -> liste vide (repli Bing dans le cadre)');
+  assert.ok(SEARCH_APIS.length === 2);
+});
+
+test('tabTitle : onglet de recherche interne', () => {
+  assert.equal(tabTitle('alizeos://recherche?q=alizeos'), '🔍 alizeos');
+  assert.equal(tabTitle(HOME_URL), 'Accueil');
 });
 
 test('HOME_URL interne', () => {

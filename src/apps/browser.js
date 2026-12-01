@@ -1,4 +1,4 @@
-import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel, readerUrl, youtubeEmbedUrl, youtubeHubQuery, searchWeb, SEARCH_ENGINE } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -66,10 +66,47 @@ button{height:42px;border-radius:10px;border:none;background:#7c6cff;color:#fff;
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   var q = document.getElementById('q').value.trim();
-  if (q) parent.postMessage({ type: 'alizeos-nav', url: 'https://www.bing.com/search?q=' + encodeURIComponent('site:youtube.com ' + q) }, '*');
+  if (q) parent.postMessage({ type: 'alizeos-search', q: 'site:youtube.com ' + q }, '*');
 });
 document.getElementById('ext').addEventListener('click', function () {
   parent.postMessage({ type: 'alizeos-ext', url: 'https://www.youtube.com/' }, '*');
+});
+<\/script></body></html>`;
+}
+
+function resultsSrcdoc(query, results) {
+  const rows = results.map((r) => {
+    let host = '';
+    try { host = new URL(r.url).hostname; } catch { /* ignore */ }
+    return `<div class="row"><a class="r" href="${esc(r.url)}" data-url="${esc(r.url)}">
+      <div class="rt">${esc(r.title)}</div><div class="ru">${esc(host)}</div>
+      ${r.snippet ? `<div class="rs">${esc(r.snippet)}</div>` : ''}</a>
+      <button class="rx" data-url="${esc(r.url)}" title="Ouvrir dans un nouvel onglet ↗">↗</button></div>`;
+  }).join('');
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;margin:0;min-height:100vh;padding:22px 26px}
+.h{font-size:20px;font-weight:800;margin:0 0 4px}.h .q{color:#7c6cff}
+.sub{color:#9aa3c0;font-size:12.5px;margin:0 0 18px}
+.row{display:flex;align-items:flex-start;gap:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.row:hover{background:rgba(255,255,255,.09)}
+.r{flex:1;color:inherit;text-decoration:none;min-width:0}
+.rt{font-weight:700;font-size:14.5px;color:#c7cdea}
+.ru{font-size:11.5px;color:#7c6cff;font-family:monospace;margin:2px 0}
+.rs{font-size:12.5px;color:#9aa3c0;line-height:1.45}
+.rx{flex:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#c7cdea;border-radius:8px;padding:4px 9px;cursor:pointer;font-size:12px}
+.foot{margin-top:16px;font-size:12px;color:#5b6480}
+.foot a{color:#7c6cff}
+</style></head><body>
+<h1 class="h">🔍 Résultats pour <span class="q">${esc(query)}</span></h1>
+<p class="sub">${results.length} résultat(s) — DuckDuckGo + Wikipédia (API avec CORS) · les liens s'ouvrent <strong>dans AlizéOS</strong></p>
+${rows}
+<p class="foot">Voir tous les résultats sur <a href="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" data-url="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" class="r">Bing dans le cadre</a> · Astuce : un lien <code>youtube.com/watch?v=…</code> se lit en vidéo dans l'OS ▶️</p>
+<script>
+document.querySelectorAll('a.r').forEach(function (a) {
+  a.addEventListener('click', function (e) { e.preventDefault(); parent.postMessage({ type: 'alizeos-nav', url: a.getAttribute('data-url') }, '*'); });
+});
+document.querySelectorAll('.rx').forEach(function (b) {
+  b.addEventListener('click', function () { parent.postMessage({ type: 'alizeos-ext', url: b.getAttribute('data-url') }, '*'); });
 });
 <\/script></body></html>`;
 }
@@ -154,7 +191,40 @@ export function mount(body, winCtx, opts = {}) {
       return;
     }
     forceFrame = false;
+    if (res.type === 'search') {
+      renderSearch(String(input).trim());
+      return;
+    }
     load(res.type === 'internal' ? HOME_URL : res.url, true);
+  }
+
+  async function renderSearch(query, push = true) {
+    const tab = activeTab();
+    current = 'alizeos://recherche?q=' + encodeURIComponent(query);
+    if (tab) {
+      tab.url = current;
+      if (push) historyPush(tab.history, current);
+    }
+    address.value = query;
+    urlEl.textContent = `Résultats pour « ${query} »`;
+    readerEl.hidden = true;
+    blockedEl.hidden = true;
+    loadingEl.hidden = false;
+    renderTabs();
+    const h = tab ? tab.history : { index: -1, stack: [] };
+    backBtn.disabled = h.index <= 0;
+    fwdBtn.disabled = h.index >= h.stack.length - 1;
+    const results = await searchWeb(query);
+    loadingEl.hidden = true;
+    if (!results || results.length === 0) {
+      load(SEARCH_ENGINE + encodeURIComponent(query), true);
+      return;
+    }
+    const t2 = activeTab();
+    if (t2 && t2.url === current) {
+      frame.removeAttribute('src');
+      frame.srcdoc = resultsSrcdoc(query, results);
+    }
   }
 
   function activeTab() {
@@ -162,6 +232,12 @@ export function mount(body, winCtx, opts = {}) {
   }
 
   function load(url, push = true) {
+    if (String(url).startsWith('alizeos://recherche')) {
+      let q = '';
+      try { q = decodeURIComponent(new URL(url).searchParams.get('q') || ''); } catch { /* ignore */ }
+      renderSearch(q, false);
+      return;
+    }
     const tab = activeTab();
     current = url;
     if (tab) {
@@ -248,10 +324,10 @@ export function mount(body, winCtx, opts = {}) {
       b.className = 'br-tab' + (t.id === tabs.activeId ? ' active' : '');
       b.setAttribute('role', 'tab');
       b.title = t.url;
-      if (t.url === HOME_URL) {
+      if (t.url === HOME_URL || t.url.startsWith('alizeos://')) {
         const home = document.createElement('span');
         home.className = 'br-tab-icon br-tab-icon-home';
-        home.textContent = '✦';
+        home.textContent = t.url.startsWith('alizeos://recherche') ? '🔍' : '✦';
         b.appendChild(home);
       } else {
         const img = document.createElement('img');
@@ -380,6 +456,9 @@ export function mount(body, winCtx, opts = {}) {
     if (ev.data && ev.data.type === 'alizeos-nav') go(ev.data.url);
     if (ev.data && ev.data.type === 'alizeos-ext' && typeof ev.data.url === 'string' && /^https?:\/\//.test(ev.data.url)) {
       window.open(ev.data.url, '_blank', 'noopener');
+    }
+    if (ev.data && ev.data.type === 'alizeos-search' && typeof ev.data.q === 'string' && ev.data.q.trim()) {
+      renderSearch(ev.data.q.trim());
     }
   }
 
