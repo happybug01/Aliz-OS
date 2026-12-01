@@ -1,5 +1,7 @@
 # ✦ AlizéOS
 
+**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer AlizéOS en ligne**](https://happybug01.github.io/Aliz-OS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
+
 > **Ce n'est pas une maquette d'interface.** AlizéOS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
 Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
@@ -20,7 +22,7 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 
 | App | Description |
 | --- | --- |
-| 🌐 **Navigateur** | Vrai navigateur intégré : barre d'adresse (URL ou recherche), historique avant/arrière, rechargement, favoris (clic droit = supprimer), page de démarrage AlizéOS, ouverture externe ↗ |
+| 🌐 **Navigateur** | Vrai navigateur intégré : **onglets**, barre d'adresse (URL ou recherche Bing), historique, favoris, pastille 🔒/⚠, **vidéos YouTube lues dans l'OS** (embed), sites X-Frame-Options en **mode lecture dans l'OS** (ou ↗ nouvel onglet) |
 | 📁 Explorateur | VFS : créer, renommer, corbeille, télécharger, importer (bouton **ou glisser-déposer**), **tri (nom/taille/date/type)**, **filtre en direct**, fichiers cachés, **fichiers récents** |
 | 🗑️ Corbeille | Restaurer / supprimer définitivement / vider (index des origines conservé dans les sauvegardes) |
 | 📝 Bloc-notes | `Ctrl+S`, `Ctrl+F` recherche, compteur caractères/mots/lignes, **aperçu Markdown** |
