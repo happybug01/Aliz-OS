@@ -11,7 +11,7 @@ export function mount(body, winCtx) {
     <div class="about-hero">
       <div class="about-logo">✦</div>
       <div class="about-name">AlizéOS</div>
-      <div class="about-version">version ${OS_VERSION} — système d'exploitation navigateur</div>
+      <div class="about-version">version ${OS_VERSION} — système d'exploitation complet, dans le navigateur</div>
     </div>
     <p class="about-desc"><strong>Ce n'est pas une maquette d'interface.</strong> AlizéOS est un véritable système d'exploitation exécuté par votre navigateur : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, processus applicatifs, verrouillage, bureaux virtuels — et une <strong>sauvegarde d'état complète</strong> exportable dans un seul fichier.</p>
     <div class="about-save">

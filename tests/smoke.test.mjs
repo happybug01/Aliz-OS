@@ -63,6 +63,9 @@ test('index.html référence uniquement des fichiers qui existent', async () => 
   }
   assert.ok(html.includes('type="module"'), 'script module');
   assert.ok(html.includes('lang="fr"'), 'lang fr');
+  const title = html.match(/<title>([^<]+)<\/title>/)[1];
+  assert.ok(/syst[eè]me d.exploitation/i.test(title), 'le titre de l\'onglet dit « système d\'exploitation », pas « bureau »');
+  assert.ok(!/bureau dans (le|votre) navigateur/i.test(title), 'plus de « bureau dans le navigateur »');
 });
 
 test('chaque app du registre a un module UI correspondant', async () => {
