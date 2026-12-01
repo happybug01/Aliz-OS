@@ -131,8 +131,8 @@ test('theme, wallpaper, save, alizefetch modifient l\'état via le ctx', () => {
   const { ctx, saved } = makeCtx();
   assert.match(runCommand('theme', ctx).out, /sombre/);
   runCommand('theme clair', ctx);
-  assert.equal(ctx.settings.theme, 'clair');
-  assert.throws(() => runCommand('theme fluo', ctx), (e) => e.code === 'USAGE');
+  assert.equal(ctx.settings.theme, 'sombre', 'sombre forcé, clair ignoré');
+  assert.match(runCommand('theme fluo', ctx).out, /verrouillé en mode sombre/);
   assert.match(runCommand('wallpaper', ctx).out, /alize/);
   runCommand('wallpaper sunset', ctx);
   assert.equal(ctx.settings.wallpaper, 'sunset');

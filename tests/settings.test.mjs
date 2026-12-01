@@ -17,7 +17,7 @@ test('DEFAULT_SETTINGS est gelé et createSettings retourne les défauts', () =>
 test('sanitizeSettings valide chaque champ et ignore les inconnus', () => {
   const s = sanitizeSettings({ userName: '  Ada  ', theme: 'clair', wallpaper: 'ocean', accent: '#22d3ee', autosave: false, clock24h: false, uiScale: 1.1, deviceMode: 'mobile', dnd: true, hacker: true });
   assert.equal(s.userName, 'Ada');
-  assert.equal(s.theme, 'clair');
+  assert.equal(s.theme, 'sombre', 'clair n\'est plus valide — sombre forcé');
   assert.equal(s.wallpaper, 'ocean');
   assert.equal(s.accent, '#22d3ee');
   assert.equal(s.autosave, false);
@@ -30,12 +30,12 @@ test('sanitizeSettings valide chaque champ et ignore les inconnus', () => {
   assert.throws(() => setSetting({}, 'inconnu', 1), (e) => e instanceof SettingsError && e.code === 'CLE_INCONNUE');
 });
 
-test('nouveaux réglages : thème auto, zoom, mode appareil, PIN, favoris, fond perso', () => {
-  assert.ok(THEMES.some((t) => t.id === 'auto'));
-  const auto = resolveTheme({ theme: 'auto' }, new Date(2026, 5, 15, 14, 0));
-  assert.equal(auto, 'clair', '14h → clair');
-  assert.equal(resolveTheme({ theme: 'auto' }, new Date(2026, 5, 15, 23, 0)), 'sombre', '23h → sombre');
-  assert.equal(resolveTheme({ theme: 'sombre' }, new Date(2026, 5, 15, 14, 0)), 'sombre');
+test('mode sombre forcé : zoom, mode appareil, PIN, favoris, fond perso', () => {
+  assert.equal(THEMES.length, 1, 'un seul thème proposé');
+  assert.ok(THEMES.some((t) => t.id === 'sombre'));
+  assert.equal(resolveTheme({ theme: 'auto' }, new Date(2026, 5, 15, 14, 0)), 'sombre', '14h → toujours sombre (forcé)');
+  assert.equal(resolveTheme({ theme: 'clair' }, new Date(2026, 5, 15, 14, 0)), 'sombre', 'clair ignoré');
+  assert.equal(resolveTheme({ theme: 'sombre' }, new Date(2026, 5, 15, 23, 0)), 'sombre');
   const s = sanitizeSettings({ uiScale: 9, deviceMode: 'tablette', pinEnabled: true, pinHash: 'zzzz', bookmarks: [{ name: 'X', url: 'https://x.fr' }], recentFiles: ['/a.txt'], customWallpaper: 'data:image/png;base64,AAAA' });
   assert.equal(s.uiScale, DEFAULT_SETTINGS.uiScale, 'zoom invalide → défaut');
   assert.equal(s.deviceMode, 'auto', 'mode invalide → défaut');
@@ -66,7 +66,7 @@ test('sanitizeSettings retombe sur les défauts pour les valeurs invalides', () 
 test('setSetting met à jour et valide', () => {
   const s = createSettings();
   setSetting(s, 'theme', 'clair');
-  assert.equal(s.theme, 'clair');
+  assert.equal(s.theme, 'sombre', 'clair refusé — sombre forcé');
   setSetting(s, 'theme', 'fluo');
   assert.equal(s.theme, DEFAULT_SETTINGS.theme);
   setSetting(s, 'wallpaper', 'sunset');
@@ -75,7 +75,7 @@ test('setSetting met à jour et valide', () => {
 
 test('listes de thèmes / fonds / accents cohérentes', () => {
   assert.ok(THEMES.some((t) => t.id === 'sombre'));
-  assert.ok(THEMES.some((t) => t.id === 'clair'));
+  assert.ok(!THEMES.some((t) => t.id === 'clair'), 'plus de thème clair');
   assert.ok(WALLPAPERS.length >= 5);
   for (const w of WALLPAPERS) {
     assert.ok(w.id && w.label && w.className.startsWith('wp-'));
@@ -84,6 +84,7 @@ test('listes de thèmes / fonds / accents cohérentes', () => {
   }
   assert.equal(getWallpaper('inconnu').id, WALLPAPERS[0].id);
   assert.equal(isValidTheme('sombre'), true);
+  assert.equal(isValidTheme('clair'), false, 'clair n\'est plus un thème valide');
   assert.equal(isValidTheme('fluo'), false);
   assert.ok(ACCENTS.includes(DEFAULT_SETTINGS.accent));
 });

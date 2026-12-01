@@ -1,4 +1,4 @@
-import { normalizeUrl, createHistory, historyPush, historyBack, historyForward, historyCurrent, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked } from '../core/browser.js';
+import { normalizeUrl, historyPush, historyBack, historyForward, addBookmark, removeBookmark, hasBookmark, HOME_URL, isFramingBlocked, createTabs, openTab, getActiveTab, activateTab, closeTab, tabTitle, faviconUrl, securityLevel } from '../core/browser.js';
 
 const HOME_SRCDOC = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,#141a38);color:#eef1ff;min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
@@ -32,12 +32,13 @@ export function mount(body, winCtx, opts = {}) {
   const app = document.createElement('div');
   app.className = 'app-browser';
   app.innerHTML = `
+    <div class="br-tabs"><div class="br-tablist" role="tablist"></div><button class="br-btn br-newtab" title="Nouvel onglet">+</button></div>
     <div class="br-toolbar">
       <button class="br-btn br-back" title="Retour">←</button>
       <button class="br-btn br-fwd" title="Avant">→</button>
       <button class="br-btn br-reload" title="Recharger">↻</button>
       <button class="br-btn br-home" title="Page de démarrage">🏠</button>
-      <input class="br-address" type="text" spellcheck="false" placeholder="Adresse ou recherche…" aria-label="Adresse" />
+      <span class="br-sec" title=""></span><input class="br-address" type="text" spellcheck="false" placeholder="Adresse ou recherche…" aria-label="Adresse" />
       <button class="br-btn br-star" title="Ajouter aux favoris">☆</button>
       <button class="br-btn br-ext" title="Ouvrir dans un nouvel onglet du navigateur hôte">↗</button>
     </div>
@@ -73,8 +74,10 @@ export function mount(body, winCtx, opts = {}) {
   const blockedTitleEl = app.querySelector('.br-blocked-title');
   const blockedUrlEl = app.querySelector('.br-blocked-url');
   const loadingEl = app.querySelector('.br-loading');
+  const tablistEl = app.querySelector('.br-tablist');
+  const secEl = app.querySelector('.br-sec');
 
-  const history = createHistory();
+  const tabs = createTabs();
   let current = HOME_URL;
   let loadTimer = null;
   let forceFrame = false;
@@ -104,9 +107,17 @@ export function mount(body, winCtx, opts = {}) {
     load(res.type === 'internal' ? HOME_URL : res.url, true);
   }
 
+  function activeTab() {
+    return getActiveTab(tabs);
+  }
+
   function load(url, push = true) {
+    const tab = activeTab();
     current = url;
-    if (push) historyPush(history, url);
+    if (tab) {
+      tab.url = url;
+      if (push) historyPush(tab.history, url);
+    }
     clearTimeout(loadTimer);
     blockedByList = false;
     if (url === HOME_URL) {
@@ -129,11 +140,77 @@ export function mount(body, winCtx, opts = {}) {
       }, 15000);
     }
     address.value = url === HOME_URL ? 'alizeos://start' : url;
+    const sec = securityLevel(url);
+    secEl.textContent = sec === 'https' ? '🔒' : sec === 'http' ? '⚠' : '✦';
+    secEl.title = sec === 'https' ? 'Connexion sécurisée (HTTPS)' : sec === 'http' ? 'Connexion non chiffrée (HTTP)' : 'Page interne AlizéOS';
     urlEl.textContent = url === HOME_URL ? 'Page de démarrage AlizéOS' : url;
     starBtn.textContent = hasBookmark({ list: bookmarks() }, url) ? '★' : '☆';
-    backBtn.disabled = history.index <= 0;
-    fwdBtn.disabled = history.index >= history.stack.length - 1;
+    const h = tab ? tab.history : { index: -1, stack: [] };
+    backBtn.disabled = h.index <= 0;
+    fwdBtn.disabled = h.index >= h.stack.length - 1;
     renderBookmarks();
+    renderTabs();
+  }
+
+  function renderTabs() {
+    tablistEl.innerHTML = '';
+    for (const t of tabs.list) {
+      const b = document.createElement('button');
+      b.className = 'br-tab' + (t.id === tabs.activeId ? ' active' : '');
+      b.setAttribute('role', 'tab');
+      b.title = t.url;
+      if (t.url === HOME_URL) {
+        const home = document.createElement('span');
+        home.className = 'br-tab-icon br-tab-icon-home';
+        home.textContent = '✦';
+        b.appendChild(home);
+      } else {
+        const img = document.createElement('img');
+        img.className = 'br-tab-icon';
+        img.alt = '';
+        img.src = faviconUrl(t.url);
+        img.addEventListener('error', () => {
+          const fb = document.createElement('span');
+          fb.className = 'br-tab-icon br-tab-icon-home';
+          fb.textContent = '🌐';
+          img.replaceWith(fb);
+        });
+        b.appendChild(img);
+      }
+      const title = document.createElement('span');
+      title.className = 'br-tab-title';
+      title.textContent = tabTitle(t.url);
+      b.appendChild(title);
+      const x = document.createElement('span');
+      x.className = 'br-tab-close';
+      x.textContent = '✕';
+      x.title = 'Fermer cet onglet';
+      x.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeOneTab(t.id);
+      });
+      b.appendChild(x);
+      b.addEventListener('click', () => switchTab(t.id));
+      tablistEl.appendChild(b);
+    }
+  }
+
+  function switchTab(id) {
+    const t = activateTab(tabs, id);
+    if (t) load(t.url, false);
+  }
+
+  function closeOneTab(id) {
+    const wasActive = tabs.activeId === id;
+    const next = closeTab(tabs, id);
+    if (tabs.list.length === 0) {
+      openTab(tabs, HOME_URL);
+      load(HOME_URL, false);
+    } else if (wasActive && next) {
+      load(next.url, false);
+    } else {
+      renderTabs();
+    }
   }
 
   function renderBookmarks() {
@@ -171,12 +248,18 @@ export function mount(body, winCtx, opts = {}) {
     ev.stopPropagation();
   });
   backBtn.addEventListener('click', () => {
-    const url = historyBack(history);
+    const tab = activeTab();
+    const url = tab && historyBack(tab.history);
     if (url) load(url, false);
   });
   fwdBtn.addEventListener('click', () => {
-    const url = historyForward(history);
+    const tab = activeTab();
+    const url = tab && historyForward(tab.history);
     if (url) load(url, false);
+  });
+  app.querySelector('.br-newtab').addEventListener('click', () => {
+    openTab(tabs, HOME_URL);
+    load(HOME_URL);
   });
   reloadBtn.addEventListener('click', () => load(current, false));
   homeBtn.addEventListener('click', () => load(HOME_URL));
@@ -222,7 +305,8 @@ export function mount(body, winCtx, opts = {}) {
     if (!blockedByList) blockedEl.hidden = true;
   });
 
-  load(opts.url || HOME_URL);
+  openTab(tabs, opts.url || HOME_URL);
+  load(getActiveTab(tabs).url, false);
 
   return () => window.removeEventListener('message', onMsg);
 }

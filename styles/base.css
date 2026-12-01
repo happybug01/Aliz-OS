@@ -4,9 +4,11 @@
   --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
   --radius: 14px;
   --taskbar-h: 52px;
+  color-scheme: dark;
 }
 
 [data-theme="sombre"] {
+  color-scheme: dark;
   --bg: #0b0e1a;
   --panel: rgba(20, 24, 42, 0.82);
   --panel-solid: #141828;

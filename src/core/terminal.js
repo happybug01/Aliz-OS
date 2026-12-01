@@ -2,7 +2,7 @@ import { normalizePath, joinPath, lookup, list, readFile, writeFile, mkdir, remo
 import { VfsError } from './vfs.js';
 import { moveToTrash, listTrash, restoreFromTrash, purgeTrash } from './trash.js';
 import { isValidAppId } from './apps.js';
-import { isValidTheme, isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
+import { isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
 import { OS_VERSION } from './seed.js';
 
 export class TerminalError extends Error {
@@ -243,13 +243,11 @@ const COMMANDS = {
     }
   },
   theme: {
-    usage: 'theme <sombre|clair>',
-    desc: 'Changer le thème',
+    usage: 'theme',
+    desc: 'Thème — AlizéOS est verrouillé en mode sombre',
     run: (args, ctx) => {
-      if (args.length === 0) return { out: `Thème actuel : ${ctx.settings.theme} (${THEMES.map((t) => t.id).join(', ')})` };
-      if (!isValidTheme(args[0])) throw new TerminalError('USAGE', `Thème inconnu : ${args[0]} (${THEMES.map((t) => t.id).join(', ')})`);
-      ctx.setSetting('theme', args[0]);
-      return { out: `Thème : ${args[0]}` };
+      if (args.length > 0 && args[0] !== 'sombre') return { out: `AlizéOS est verrouillé en mode sombre ✦ (demandé : ${args[0]})` };
+      return { out: `Thème : sombre (forcé) — ${THEMES.map((t) => t.id).join(', ')}` };
     }
   },
   wallpaper: {

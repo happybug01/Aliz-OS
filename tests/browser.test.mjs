@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   normalizeUrl, SEARCH_ENGINE, HOME_URL, isFramingBlocked, BLOCKED_HOSTS,
   createHistory, historyPush, historyBack, historyForward, historyCurrent,
-  addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError
+  addBookmark, removeBookmark, hasBookmark, sanitizeBookmarks, BrowserError,
+  createTabs, openTab, getActiveTab, activateTab, closeTab, tabHost, tabTitle, faviconUrl, securityLevel
 } from '../src/core/browser.js';
 
 test('normalizeUrl : URL complète, domaine nu, IP/localhost, recherche, protocoles refusés', () => {
@@ -70,4 +71,36 @@ test('favoris : ajout sans doublon, suppression, sanitize', () => {
 
 test('HOME_URL interne', () => {
   assert.equal(HOME_URL, 'alizeos://start');
+});
+
+test('onglets : ouverture, activation, fermeture avec réattribution de l\'actif', () => {
+  const tabs = createTabs();
+  const t1 = openTab(tabs, HOME_URL);
+  const t2 = openTab(tabs, 'https://example.com');
+  assert.equal(tabs.list.length, 2);
+  assert.equal(tabs.activeId, t2.id, 'le nouvel onglet devient actif');
+  assert.equal(getActiveTab(tabs).url, 'https://example.com');
+  assert.deepEqual(t2.history.stack, ['https://example.com']);
+  activateTab(tabs, t1.id);
+  assert.equal(getActiveTab(tabs).id, t1.id);
+  const after = closeTab(tabs, t1.id);
+  assert.equal(after.id, t2.id, 'fermeture de l\'onglet actif → le voisin devient actif');
+  assert.equal(tabs.list.length, 1);
+  const last = closeTab(tabs, t2.id);
+  assert.equal(last, null);
+  assert.equal(tabs.list.length, 0);
+  closeTab(tabs, 999);
+  assert.equal(tabs.list.length, 0, 'fermer un id inconnu ne change rien');
+});
+
+test('onglets : titres, favicons, niveau de sécurité', () => {
+  assert.equal(tabHost('https://fr.wikipedia.org/wiki/X'), 'fr.wikipedia.org');
+  assert.equal(tabHost('alizeos://start'), '');
+  assert.equal(tabTitle(HOME_URL), 'Accueil');
+  assert.equal(tabTitle('https://example.com/a'), 'example.com');
+  assert.equal(faviconUrl('https://example.com'), 'https://icons.duckduckgo.com/ip3/example.com.ico');
+  assert.equal(faviconUrl(HOME_URL), '');
+  assert.equal(securityLevel('https://example.com'), 'https');
+  assert.equal(securityLevel('http://localhost:8080'), 'http');
+  assert.equal(securityLevel(HOME_URL), 'internal');
 });

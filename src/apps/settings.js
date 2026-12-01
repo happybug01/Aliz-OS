@@ -43,7 +43,7 @@ export function mount(body, winCtx) {
       </section>
       <section class="st-panel" data-panel="apparence" hidden>
         <h2>Apparence</h2>
-        <div class="st-field"><span>Thème</span><div class="st-segmented st-themes"></div></div>
+        <div class="st-field"><span>Thème <span class="st-hint">(sombre forcé — AlizéOS est conçu pour le sombre)</span></span><div class="st-segmented st-themes"></div></div>
         <div class="st-field"><span>Fond d'écran</span><div class="st-wallpapers"></div></div>
         <div class="st-field"><span>Couleur d'accent</span><div class="st-accents"></div></div>
         <div class="st-field"><span>Zoom de l'interface</span><div class="st-segmented st-scales"></div></div>

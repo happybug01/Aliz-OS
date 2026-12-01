@@ -48,6 +48,66 @@ export function normalizeUrl(input) {
   return { type: 'search', url: SEARCH_ENGINE + encodeURIComponent(raw) };
 }
 
+export function tabHost(url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) ? u.hostname.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function tabTitle(url) {
+  if (url === HOME_URL || String(url).startsWith('alizeos://')) return 'Accueil';
+  return tabHost(url) || String(url);
+}
+
+export function faviconUrl(url) {
+  const h = tabHost(url);
+  return h ? `https://icons.duckduckgo.com/ip3/${h}.ico` : '';
+}
+
+export function securityLevel(url) {
+  if (String(url).startsWith('alizeos://')) return 'internal';
+  try {
+    return new URL(url).protocol === 'https:' ? 'https' : 'http';
+  } catch {
+    return 'internal';
+  }
+}
+
+export function createTabs() {
+  return { list: [], activeId: null, nextId: 1 };
+}
+
+export function openTab(tabs, url) {
+  const t = { id: tabs.nextId++, url, history: createHistory() };
+  historyPush(t.history, url);
+  tabs.list.push(t);
+  tabs.activeId = t.id;
+  return t;
+}
+
+export function getActiveTab(tabs) {
+  return tabs.list.find((t) => t.id === tabs.activeId) || null;
+}
+
+export function activateTab(tabs, id) {
+  if (tabs.list.some((t) => t.id === id)) tabs.activeId = id;
+  return getActiveTab(tabs);
+}
+
+export function closeTab(tabs, id) {
+  const i = tabs.list.findIndex((t) => t.id === id);
+  if (i === -1) return getActiveTab(tabs);
+  tabs.list.splice(i, 1);
+  if (tabs.activeId === id) {
+    const next = tabs.list[Math.min(i, tabs.list.length - 1)] || null;
+    tabs.activeId = next ? next.id : null;
+  }
+  return getActiveTab(tabs);
+}
+
 export function createHistory() {
   return { stack: [], index: -1 };
 }

@@ -145,6 +145,17 @@ test('régression navigateur : srcdoc ne doit plus écraser src (sinon aucune pa
   assert.ok(!core.includes('duckduckgo.com/html'), 'moteur de recherche framable (DuckDuckGo envoie X-Frame-Options: SAMEORIGIN)');
 });
 
+test('navigateur à onglets + mode sombre forcé', async () => {
+  const app = await readFile(join(ROOT, 'src/apps/browser.js'), 'utf8');
+  assert.ok(app.includes('br-tablist') && app.includes('br-newtab'), 'barre d\'onglets présente');
+  assert.ok(app.includes('faviconUrl') && app.includes('securityLevel'), 'favicons + indicateur HTTPS');
+  const settings = await readFile(join(ROOT, 'src/core/settings.js'), 'utf8');
+  assert.ok(/export function resolveTheme[\s\S]*?return 'sombre';/.test(settings), 'resolveTheme force le sombre');
+  assert.ok(!/id: 'clair'/.test(settings), 'plus de thème clair proposé');
+  const css = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
+  assert.ok(css.includes('color-scheme: dark'), 'color-scheme dark pour les contrôles natifs');
+});
+
 test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async () => {
   const { APPS, listApps, getApp, isValidAppId } = await import(join(ROOT, 'src/core/apps.js'));
   const ids = APPS.map((a) => a.id);

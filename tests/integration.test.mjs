@@ -40,7 +40,7 @@ test('scénario complet : session sur la machine A, export, restauration sur la 
   runCommand('cd Projets/2026', A.ctx);
   runCommand('echo "lancement du projet alizé" > journal.txt', A.ctx);
   runCommand('open calculator', A.ctx);
-  runCommand('theme clair', A.ctx);
+  runCommand('theme', A.ctx);
   runCommand('wallpaper ocean', A.ctx);
   setSetting(A.settings, 'userName', 'Claire Dupont');
   setSetting(A.settings, 'accent', '#22d3ee');
@@ -65,7 +65,7 @@ test('scénario complet : session sur la machine A, export, restauration sur la 
   const B = importSave(file);
 
   assert.equal(B.settings.userName, 'Claire Dupont');
-  assert.equal(B.settings.theme, 'clair');
+  assert.equal(B.settings.theme, 'sombre', 'sombre forcé, même après sauvegarde/restauration');
   assert.equal(B.settings.wallpaper, 'ocean');
   assert.equal(B.settings.accent, '#22d3ee');
   assert.equal(readFile(B.fs, '/Documents/Projets/2026/journal.txt'), 'lancement du projet alizé\n');

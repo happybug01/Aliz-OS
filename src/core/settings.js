@@ -10,9 +10,7 @@ export class SettingsError extends Error {
 }
 
 export const THEMES = [
-  { id: 'sombre', label: 'Sombre' },
-  { id: 'clair', label: 'Clair' },
-  { id: 'auto', label: 'Automatique (jour/nuit)' }
+  { id: 'sombre', label: 'Sombre (forcé)' }
 ];
 
 export const WALLPAPERS = [
@@ -59,11 +57,7 @@ export function isValidWallpaper(v) {
 }
 
 export function resolveTheme(settings, date = new Date()) {
-  if (settings.theme === 'auto') {
-    const h = date.getHours();
-    return h >= 7 && h < 20 ? 'clair' : 'sombre';
-  }
-  return settings.theme;
+  return 'sombre';
 }
 
 export function sanitizeSettings(input) {
