@@ -34,6 +34,7 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 | 📊 Moniteur | Uptime, fenêtres/processus cliquables, disque virtuel, corbeille, favoris, mode d'affichage |
 | ⚙️ Paramètres | Profil, thèmes (sombre/clair/**auto jour-nuit**), zoom 90–125 %, **mode PC/mobile**, accent, **code de verrouillage (hash salé)**, ne pas déranger, sauvegarde, réinitialisation |
 | ℹ️ À propos | Version, raccourcis, crédits |
+| 🛍️ **Store** | **Magasin d’applications** : recherche, catégories, « À la une » — **installer / désinstaller** (chargement à la demande, état sauvegardé) |
 | ✅ Tâches | Liste persistante : ajouter/cocher/filtrer/supprimer |
 | 📅 Calendrier | Vue mois, événements par jour, aujourd'hui surligné |
 | 👤 Contacts | Carnet local avec recherche (nom/tél/email/note) |
