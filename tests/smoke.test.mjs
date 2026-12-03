@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.10.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.11.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.10.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.11.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -389,4 +389,36 @@ test('v1.10.0 : scan de sécurité des apps publiées (garde-fou publish + insta
   for (const cls of ['.dev-scan', '.dev-scan-bar-fill', '.sec-badge', '.st-security', '.sec-report', '.dev-force-wrap']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
   }
+});
+
+test('v1.11.0 : badge « vérifié par Aliz-OS » + import de fichiers .apk/.zip', async () => {
+  const sec = await readFile(join(ROOT, 'src/core/security.js'), 'utf8');
+  assert.ok(sec.includes('export function isVerifiedScan'), 'critère du badge vérifié');
+  assert.ok(sec.includes('export function sanitizeVerified'), 'badge persisté');
+
+  const apkSrc = await readFile(join(ROOT, 'src/core/apk.js'), 'utf8');
+  assert.ok(apkSrc.includes('export function parseZip'), 'lecteur ZIP embarqué');
+  assert.ok(apkSrc.includes('export async function parseApk'), 'analyse APK (manifeste + permissions)');
+  assert.ok(apkSrc.includes('hybrid-web') && apkSrc.includes('android-native'), 'natif (rapport) vs hybride (conversion)');
+  assert.ok(apkSrc.includes('PERMISSION_RISKS'), 'dictionnaire de risques des permissions Android');
+  assert.ok(apkSrc.includes('export function buildHybridAppCode'), 'génération du wrapper de conversion');
+
+  const pub = await readFile(join(ROOT, 'src/core/publisher.js'), 'utf8');
+  assert.ok(pub.includes('verified: sanitizeVerified(a.verified)'), 'badge persisté dans published.json');
+  assert.ok(pub.includes('isVerifiedScan(fullScan)'), 'badge attribué à la publication si audit impeccable');
+  assert.ok(pub.includes('re-audit'), 're-audit manuel recalcule le badge');
+
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(devSrc.includes('.apk,.zip') || devSrc.includes('application/vnd.android.package-archive'), 'import .apk/.zip accepté');
+  assert.ok(devSrc.includes('importApkFile') && devSrc.includes('parseApk'), 'import APK avec rapport');
+  assert.ok(devSrc.includes('buildHybridAppCode'), 'conversion hybride -> app Aliz-OS');
+  assert.ok(devSrc.includes('sec-verified'), 'badge vérifié dans le Studio Dev');
+  assert.ok(devSrc.includes('🔍 Audit'), 'bouton re-audit');
+
+  const storeSrc = await readFile(join(ROOT, 'src/apps/store.js'), 'utf8');
+  assert.ok(storeSrc.includes('Vérifié par Aliz-OS'), 'badge vérifié dans la fiche Store');
+  assert.ok(storeSrc.includes('sec-verified'), 'badge ✅ sur les cartes');
+
+  const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.sec-verified', '.dev-apk-report']) assert.ok(fs.includes(cls), `classe ${cls} présente`);
 });

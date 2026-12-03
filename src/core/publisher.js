@@ -1,6 +1,6 @@
 import { loadJson, saveJson } from './datastore.js';
 import { APPS } from './apps.js';
-import { scanAppCode, sanitizeScan } from './security.js';
+import { scanAppCode, sanitizeScan, isVerifiedScan, sanitizeVerified } from './security.js';
 
 // ---- Espace développeur : apps publiées par l'utilisateur dans le Store ----
 // Le code des apps publiées est stocké dans le VFS (/.donnees/published.json),
@@ -153,6 +153,7 @@ export function sanitizePublished(input) {
       downloads: Math.max(0, parseInt(a.downloads, 10) || 0),
       changelog: sanitizeChangelog(a.changelog),
       scan: sanitizeScan(a.scan),
+      verified: sanitizeVerified(a.verified),
       code,
       createdAt: String(a.createdAt || new Date().toISOString().slice(0, 10)),
       updatedAt: String(a.updatedAt || a.createdAt || new Date().toISOString().slice(0, 10))
@@ -173,9 +174,10 @@ export function savePublished(vfs, data) {
 export function publishApp(vfs, def) {
   const data = loadPublished(vfs);
   const base = slugify(def.name) + '-' + shortHash(def.name + '|' + def.code + '|' + Date.now());
-  let id = USER_APP_PREFIX + base;
-  let i = 2;
   const taken = new Set([...data.apps.map((a) => a.id), ...APPS.map((a) => a.id), ...runtimeApps.keys()]);
+  const requested = typeof def.id === 'string' && new RegExp('^' + USER_APP_PREFIX + '[a-z0-9-]{3,40}$').test(def.id) ? def.id : null;
+  let id = requested && !taken.has(requested) ? requested : USER_APP_PREFIX + base;
+  let i = 2;
   while (taken.has(id)) id = USER_APP_PREFIX + base + '-' + i++;
   const now = new Date().toISOString().slice(0, 10);
   const version = /^\d+\.\d+\.\d+$/.test(String(def.version || '')) ? String(def.version) : '1.0.0';
@@ -195,10 +197,15 @@ export function publishApp(vfs, def) {
       ? def.changelog
       : [{ version, date: now, note: def.changelogNote || 'Publication initiale' }]),
     scan: sanitizeScan(def.scan) || scanAppCode(String(def.code || '')),
+    verified: sanitizeVerified(def.verified) || null,
     code: String(def.code || ''),
     createdAt: now,
     updatedAt: now
   };
+  // badge « ✅ Vérifié par Aliz-OS » si l’audit automatisé est impeccable
+  const fullScan = def.scan && Array.isArray(def.scan.findingsList) ? def.scan : scanAppCode(app.code);
+  app.scan = sanitizeScan(fullScan);
+  if (!app.verified && isVerifiedScan(fullScan)) app.verified = { at: now, score: fullScan.score };
   const err = validateAppSource(app.code);
   if (err) throw new Error(err);
   if (!app.name) throw new Error('Nom requis.');
@@ -220,6 +227,10 @@ export function updatePublishedApp(vfs, id, patch) {
   const note = String(patch.changelogNote || '').trim().slice(0, 200);
   if (note || merged.version !== prev.version) {
     merged.changelog = [...sanitizeChangelog(merged.changelog), { version: merged.version, date: now, note: note || ('Mise à jour v' + merged.version) }];
+  }
+  // re-audit : si un nouveau scan complet est fourni, le badge vérifié est recalculé
+  if (patch.scan && Array.isArray(patch.scan.findingsList)) {
+    merged.verified = isVerifiedScan(patch.scan) ? { at: now, score: patch.scan.score } : null;
   }
   data.apps[i] = sanitizePublished({ apps: [merged] }).apps[0] || merged;
   savePublished(vfs, data);
@@ -255,6 +266,7 @@ function toAppDef(p) {
     downloads: p.downloads || 0,
     changelog: sanitizeChangelog(p.changelog),
     scan: sanitizeScan(p.scan),
+    verified: sanitizeVerified(p.verified),
     code: p.code
   };
 }

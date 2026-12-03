@@ -6,6 +6,33 @@ export const LEVELS = Object.freeze({ SAFE: 'safe', WARN: 'warning', DANGER: 'da
 
 const SEV_WEIGHT = { critical: 40, high: 25, medium: 12, low: 5 };
 
+export function computeScore(findings) {
+  let penalty = 0;
+  for (const f of findings || []) penalty += SEV_WEIGHT[f.severity] || 0;
+  return Math.max(0, Math.min(100, Math.round(100 - penalty)));
+}
+
+// Niveau final : un seul signalement « critical » suffit à classer en danger
+export function levelFromScore(score, findings) {
+  if ((findings || []).some((f) => f.severity === 'critical')) return LEVELS.DANGER;
+  return score >= 80 ? LEVELS.SAFE : score >= 50 ? LEVELS.WARN : LEVELS.DANGER;
+}
+
+// Badge « ✅ Vérifié par Aliz-OS » : audit automatisé réussi
+// (niveau safe, score >= 90, aucun signalement critical/high)
+export function isVerifiedScan(scan) {
+  if (!scan || scan.level !== LEVELS.SAFE) return false;
+  if ((scan.score ?? 100) < 90) return false;
+  return !(scan.findingsList || []).some((f) => f.severity === 'critical' || f.severity === 'high');
+}
+
+export function sanitizeVerified(input) {
+  if (!input || typeof input !== 'object') return null;
+  const score = Math.max(0, Math.min(100, parseInt(input.score, 10)));
+  if (!Number.isFinite(score)) return null;
+  return { at: String(input.at || new Date().toISOString().slice(0, 10)).slice(0, 10), score };
+}
+
 // sev: critical | high | medium | low
 const RULES = [
   { id: 'eval', re: /\beval\s*\(/g, sev: 'critical', msg: 'eval() exécute du code dynamique (string → code)' },
@@ -57,11 +84,9 @@ export function scanAppCode(code) {
     }
   });
   const total = findings.length;
-  let penalty = 0;
-  for (const f of findings) penalty += SEV_WEIGHT[f.severity] || 0;
-  const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
-  const level = score >= 80 ? LEVELS.SAFE : score >= 50 ? LEVELS.WARN : LEVELS.DANGER;
-  return { score, level, findings, totalFindings: total, scannedAt: new Date().toISOString().slice(0, 10) };
+  const score = computeScore(findings);
+  const level = levelFromScore(score, findings);
+  return { score, level, findings, findingsList: findings, totalFindings: total, scannedAt: new Date().toISOString().slice(0, 10) };
 }
 
 export function sanitizeScan(input) {

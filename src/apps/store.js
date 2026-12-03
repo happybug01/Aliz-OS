@@ -145,7 +145,7 @@ export function mount(body, winCtx) {
       <div class="st-card-icon">${def.icon}</div>
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
-        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}${def.published && def.scan ? ` · <span class="sec-badge ${levelClass(def.scan.level)}" title="Scan de sécurité : ${levelLabel(def.scan.level)} — ${def.scan.score}/100">${def.scan.level === 'safe' ? '🛡️' : def.scan.level === 'warning' ? '⚠️' : '🚨'}${def.scan.score}</span>` : ''}</div>
+        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}${def.published && def.verified ? ' <span class="sec-verified" title="Audit automatisé Aliz-OS réussi — badge vérifié">✅</span>' : ''}${def.published && def.scan ? ` · <span class="sec-badge ${levelClass(def.scan.level)}" title="Scan de sécurité : ${levelLabel(def.scan.level)} — ${def.scan.score}/100">${def.scan.level === 'safe' ? '🛡️' : def.scan.level === 'warning' ? '⚠️' : '🚨'}${def.scan.score}</span>` : ''}</div>
         <div class="st-card-desc fx-muted"></div>
         <div class="st-card-meta">${metaLine}${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
       </div>
@@ -262,7 +262,7 @@ export function mount(body, winCtx) {
       <div class="fx-toolbar">
         <button class="fe-btn st-back">‹ Retour</button>
         <span class="fx-spacer"></span>
-        <span class="fx-muted">${def.category} · ${meta.publisher}</span>
+        <span class="fx-muted">${def.category} · ${meta.publisher}</span>${def.published && def.verified ? '<span class="sec-verified big">✅ Vérifié par Aliz-OS</span>' : ''}
       </div>
       <div class="st-detail-head">
         <div class="st-detail-icon">${def.icon}</div>
@@ -306,9 +306,11 @@ export function mount(body, winCtx) {
       secEl.innerHTML = `
         <div class="sec-head">
           <span class="sec-badge ${levelClass(scan.level)} big">${levelLabel(scan.level)}</span>
+          ${def.verified ? `<span class="sec-verified big">✅ Vérifié par Aliz-OS</span>` : ''}
           <b>Score de sécurité : ${scan.score}/100</b>
           <span class="fx-muted">scanné le ${scan.at || '—'} · ${scan.findings || full.totalFindings} signalement(s) · éditeur : ${def.publisher || 'Moi'}</span>
         </div>
+        ${def.verified ? `<div class="fx-muted">✅ Audit automatisé Aliz-OS réussi le ${def.verified.at} — score ${def.verified.score}/100, aucun signalement grave. Badge « vérifié » attribué.</div>` : ''}
         <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(scan.level)}" style="width:${scan.score}%"></div></div>
         ${full.totalFindings ? `<details class="sec-report"><summary>🔍 Voir le rapport de scan (${full.totalFindings} signalements)</summary><div class="dev-scan-findings">${full.findings.slice(0, 12).map((f) => `<div class="dev-scan-finding sev-${f.severity}">${f.line ? 'ligne ' + f.line + ' — ' : ''}${f.msg}</div>`).join('')}</div></details>` : '<div class="fx-muted">Aucun pattern à risque détecté.</div>'}
       `;

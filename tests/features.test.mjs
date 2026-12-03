@@ -1028,3 +1028,120 @@ test('publisher+security : le scan est persisté à la publication et à l’imp
   assert.equal(imp.scan.level, 'danger');
   assert.ok(imp.scan.score < 50);
 });
+
+// ---- v1.11.0 : badge « vérifié par Aliz-OS » + import .apk/.zip ----
+import * as apk from '../src/core/apk.js';
+
+function crc32(buf) {
+  let t = crc32.t;
+  if (!t) {
+    t = crc32.t = [];
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  }
+  let c = 0xffffffff;
+  for (const b of buf) c = t[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function buildZip(files) {
+  const enc = new TextEncoder();
+  const parts = []; const central = []; let offset = 0;
+  for (const f of files) {
+    const nameB = enc.encode(f.name);
+    const data = f.data instanceof Uint8Array ? f.data : enc.encode(f.data);
+    const crc = crc32(data);
+    const lh = new Uint8Array(30); const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(8, 20, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nameB.length, true);
+    parts.push(lh, nameB, data);
+    const ch = new Uint8Array(46); const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(8, 20, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameB.length, true); cv.setUint32(42, offset, true);
+    central.push(ch, nameB);
+    offset += 30 + nameB.length + data.length;
+  }
+  const cdSize = central.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22); const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + cdSize + 22);
+  let o = 0;
+  for (const p of [...parts, ...central, eocd]) { out.set(p, o); o += p.length; }
+  return out;
+}
+const u16le = (s) => { const b = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { b[i * 2] = s.charCodeAt(i) & 0xff; b[i * 2 + 1] = 0; } return b; };
+const enc = (s) => new TextEncoder().encode(s);
+
+test('apk : parseZip/extractEntry + parseApk hybride et natif + permissions', async () => {
+  // APK hybride factice (Cordova-like)
+  const hybrid = buildZip([
+    { name: 'AndroidManifest.xml', data: u16le('android.permission.INTERNET\u0000android.permission.READ_CONTACTS\u0000com.example.monapp\u00001.2') },
+    { name: 'classes.dex', data: enc('dex fake strings Lcom/example/monapp/MainActivity;') },
+    { name: 'assets/www/index.html', data: '<html><head><link rel="stylesheet" href="style.css"></head><body><h1>Mon App Hybride</h1><script src="app.js"></script></body></html>' },
+    { name: 'assets/www/style.css', data: 'h1 { color: red }' },
+    { name: 'assets/www/app.js', data: 'console.log("hello from apk");' },
+    { name: 'assets/www/logo.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]) } // binaire -> ignoré
+  ]);
+  const rep = await apk.parseApk(hybrid);
+  assert.equal(rep.isApk, true);
+  assert.equal(rep.type, 'hybrid-web');
+  assert.equal(rep.package, 'com.example.monapp');
+  assert.ok(rep.permissions.includes('android.permission.INTERNET'));
+  assert.ok(rep.permissions.includes('android.permission.READ_CONTACTS'), 'permission lue en UTF-16LE');
+  assert.equal(rep.permAnalysis.level, 'warning', 'READ_CONTACTS = high -> warning');
+  assert.ok(rep.webFiles.length === 3, '3 fichiers texte extraits (png ignoré)');
+  assert.ok(rep.indexHtml.includes('Mon App Hybride'));
+
+  // APK natif (pas de www)
+  const native = buildZip([
+    { name: 'AndroidManifest.xml', data: u16le('android.permission.SEND_SMS\u0000com.evil.app\u00002.0') },
+    { name: 'classes.dex', data: enc('dex Lcom/evil/app/;') }
+  ]);
+  const rep2 = await apk.parseApk(native);
+  assert.equal(rep2.type, 'android-native');
+  assert.equal(rep2.webRoot, null);
+  assert.ok(rep2.permAnalysis.findings.some((f) => f.severity === 'critical' && /SMS/.test(f.msg)));
+  assert.equal(rep2.permAnalysis.level, 'danger');
+
+  // ZIP invalide
+  await assert.rejects(() => apk.parseApk(new Uint8Array([1, 2, 3])), /ZIP/);
+
+  // wrapper généré
+  const code = apk.buildHybridAppCode('user-test-abc');
+  assert.ok(code.includes('export function mount'));
+  assert.ok(code.includes('/Applications/user-test-abc/www'));
+  assert.ok(code.includes('sandbox'));
+  const mod = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(code));
+  assert.equal(typeof mod.mount, 'function', 'le wrapper compile');
+});
+
+test('security+publisher : badge « ✅ vérifié par Aliz-OS » quand l’audit est impeccable', () => {
+  assert.equal(security.isVerifiedScan(security.scanAppCode('export function mount(b,w){ b.innerHTML = "<p>ok</p>"; }')), true);
+  assert.equal(security.isVerifiedScan(security.scanAppCode('export function mount(b,w){ document.cookie; } // medium -> score 88')), false, 'signalement medium -> pas vérifié');
+  assert.equal(security.isVerifiedScan(security.scanAppCode('export function mount(b,w){ eval("x".repeat(40)); }')), false);
+
+  const root = createRoot();
+  const code = 'export function mount(body, winCtx) { body.textContent = "ok"; }';
+  const app = publisher.publishApp(root, { name: 'App Propre', code, scan: security.scanAppCode(code) });
+  assert.ok(app.verified, 'badge vérifié à la publication (scan propre)');
+  assert.equal(app.verified.score, 100);
+  assert.equal(publisher.findPublished(root, app.id).verified.score, 100, 'persisté');
+  const def = publisher.allApps(root, APPS2).find((a) => a.id === app.id);
+  assert.equal(def.verified.score, 100, 'propagé au catalogue');
+  assert.equal(storeMeta.metaFor(app.id, publisher.allApps(root, APPS2)).security.verified.score, 100);
+
+  // app dangereuse -> pas de badge
+  const evil = publisher.publishApp(root, { name: 'Evil', code: 'export function mount(b,w){ eval("x".repeat(40)); fetch("http://e.example"); }' });
+  assert.equal(evil.verified, null);
+
+  // re-audit manuel : updatePublishedApp recalcule le badge
+  const upd = publisher.updatePublishedApp(root, evil.id, { code, scan: security.scanAppCode(code) });
+  assert.ok(upd.verified, 're-audit réussi -> badge attribué');
+  const upd2 = publisher.updatePublishedApp(root, evil.id, { scan: security.scanAppCode('export function mount(b,w){ eval("x".repeat(40)); }') });
+  assert.equal(upd2.verified, null, 're-audit raté -> badge retiré');
+
+  // sanitizeVerified
+  assert.equal(security.sanitizeVerified(null), null);
+  assert.deepEqual(security.sanitizeVerified({ score: 999, at: '2026-12-03' }), { score: 100, at: '2026-12-03' });
+});

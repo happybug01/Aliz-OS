@@ -6,7 +6,9 @@ import {
 } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, install, isInstalled, categories } from '../core/store.js';
 import { downloadTextFile } from '../ui/saveui.js';
-import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
+import { scanAppCode, levelLabel, levelClass, LEVELS, isVerifiedScan, computeScore } from '../core/security.js';
+import { parseApk, buildHybridAppCode, PERMISSION_RISKS } from '../core/apk.js';
+import { mkdir, writeFile } from '../core/vfs.js';
 
 // ---- Modèles d'apps (pas de backticks imbriqués : concaténation) ----
 function tpl(lines) { return lines.join('\n'); }
@@ -109,8 +111,8 @@ export function mount(body, winCtx) {
       <strong class="st-title">Studio Dev</strong>
       <select class="fx-input dev-tpl" title="Partir d’un modèle"></select>
       <button class="fe-btn dev-pv-toggle" title="Afficher/masquer l’aperçu en direct">👁 Aperçu</button>
-      <button class="fe-btn dev-import" title="Importer un paquet .alizapp.json">📥 Importer</button>
-      <input type="file" class="dev-file" accept=".json,application/json" hidden>
+      <button class="fe-btn dev-import" title="Importer un paquet .alizapp.json ou un .apk/.zip">📥 Importer</button>
+      <input type="file" class="dev-file" accept=".json,.alizapp.json,.apk,.zip,application/json,application/zip,application/vnd.android.package-archive" hidden>
       <span class="fx-spacer"></span>
       <span class="fx-muted">publiez vos apps dans le Store 🛍️</span>
     </div>
@@ -143,6 +145,7 @@ export function mount(body, winCtx) {
             </div>
             <div class="dev-lint" hidden></div>
             <div class="dev-scan" hidden></div>
+            <div class="dev-apk-report" hidden></div>
           </div>
           <details class="dev-api">
             <summary>📖 Référence rapide de l’API <code>winCtx</code></summary>
@@ -403,12 +406,114 @@ export function mount(body, winCtx) {
   root.querySelector('.dev-pv-refresh').addEventListener('click', refreshPreview);
   root.querySelector('.dev-pv-clear').addEventListener('click', () => { pvConsole.innerHTML = ''; });
 
-  // ---- import de paquet .alizapp.json ----
+  // ---- import : paquet .alizapp.json OU fichier .apk/.zip ----
+  const apkReportEl = root.querySelector('.dev-apk-report');
+  function renderApkReport(report, filename) {
+    apkReportEl.hidden = false;
+    const typeBadge = report.type === 'hybrid-web'
+      ? '<span class="sec-badge sec-safe">🌐 app hybride web (convertible)</span>'
+      : report.type === 'android-native'
+        ? '<span class="sec-badge sec-danger">🤖 APK Android natif — NON exécutable dans un navigateur</span>'
+        : '<span class="sec-badge sec-warn">📦 archive ZIP</span>';
+    const permRows = report.permissions.length
+      ? report.permissions.map((p) => {
+          const risk = PERMISSION_RISKS[p];
+          return `<div class="dev-scan-finding sev-${risk ? risk.sev : 'low'}">🔑 ${p}${risk ? ' — ' + risk.msg : ''}</div>`;
+        }).join('')
+      : '<div class="fx-muted">Aucune permission déclarée.</div>';
+    apkReportEl.innerHTML = `
+      <div class="dev-scan-head"><b>📦 Analyse de « ${filename} »</b>${typeBadge}</div>
+      <div class="fx-muted">paquet : ${report.package || 'inconnu'} · version : ${report.version || '?'} · ${report.fileCount} fichiers${report.hasDex ? ' · classes.dex présent' : ''}</div>
+      <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(report.permAnalysis.level)}" style="width:${report.permAnalysis.score}%"></div></div>
+      <div><b>Permissions (${report.permissions.length}) — score ${report.permAnalysis.score}/100 :</b></div>
+      <div class="dev-scan-findings">${permRows}</div>
+      ${report.type === 'hybrid-web' ? `<div class="fx-muted">🌐 ${report.webFiles.length} fichiers web extraits (${webRootOf(report)}) → conversion en app Aliz-OS…</div>` : ''}
+      ${report.type === 'android-native' ? '<div class="fx-muted">⚠️ Un APK natif contient du bytecode dex : aucun navigateur ne peut l’exécuter. Rapport d’audit généré ci-dessus ; aucune app créée.</div>' : ''}
+    `;
+    function webRootOf(r) { return r.webRoot || 'assets/www/'; }
+  }
+
+  async function importApkFile(f) {
+    showError('');
+    clearError();
+    let report;
+    try {
+      report = await parseApk(await f.arrayBuffer());
+    } catch (e) {
+      showError('Lecture du fichier impossible : ' + (e.message || e));
+      winCtx.notify('Import impossible : ' + (e.message || e), 'error');
+      return;
+    }
+    renderApkReport(report, f.name);
+    if (report.type !== 'hybrid-web') {
+      winCtx.notify(`📦 « ${f.name} » analysé : ${report.isApk ? 'APK Android natif — non exécutable dans un navigateur (voir le rapport)' : 'archive ZIP non reconnue comme app'}`, 'info', 8000);
+      return;
+    }
+    // app hybride : extraire les fichiers texte dans le VFS + wrapper généré
+    const baseName = (f.name.replace(/\.(apk|zip)$/i, '') || 'App importée').slice(0, 36);
+    const id = 'user-' + slugify(baseName) + '-' + Math.random().toString(36).slice(2, 8);
+    const code = buildHybridAppCode(id);
+    const base = '/Applications/' + id + '/www';
+    try {
+      mkdir(winCtx.vfs, base, { recursive: true });
+      let jsAll = code;
+      let written = 0;
+      for (const wf of report.webFiles) {
+        const parts = wf.path.split('/').filter(Boolean);
+        const dir = parts.slice(0, -1).join('/');
+        if (dir) mkdir(winCtx.vfs, base + '/' + dir, { recursive: true });
+        writeFile(winCtx.vfs, base + '/' + parts.join('/'), wf.content);
+        written++;
+        if (parts[parts.length - 1].endsWith('.js')) jsAll += '\n// --- ' + wf.path + ' ---\n' + wf.content;
+      }
+      // scan = code du wrapper + JS extraits + permissions du manifeste
+      const scan = scanAppCode(jsAll);
+      for (const pf of report.permAnalysis.findings) scan.findings.push({ ...pf, line: 0 });
+      scan.score = computeScore(scan.findings);
+      scan.level = scan.score >= 80 ? LEVELS.SAFE : scan.score >= 50 ? LEVELS.WARN : LEVELS.DANGER;
+      scan.totalFindings = scan.findings.length;
+      if (scan.level === LEVELS.DANGER) {
+        const top = scan.findings.slice(0, 3).map((x) => `• ${x.msg}`).join('\n');
+        if (!window.confirm(`🚨 L’APK « ${f.name} » contient des signaux dangereux (score ${scan.score}/100) :\n${top}\n\nCréer quand même l’app importée ?`)) {
+          winCtx.notify('Import APK annulé 🛡️', 'error');
+          return;
+        }
+      }
+      const app = publishApp(winCtx.vfs, {
+        id,
+        name: baseName,
+        icon: '📦',
+        category: COMMUNITY_CATEGORY,
+        hint: `Convertie depuis ${f.name}${report.package ? ' (' + report.package + ')' : ''}`,
+        desc: `App hybride importée depuis « ${f.name} » : ${written} fichiers web extraits dans le VFS, ${report.permissions.length} permission(s) analysée(s) (score ${report.permAnalysis.score}/100). Le contenu web tourne dans une iframe sandboxée.`,
+        version: report.version || '1.0.0',
+        publisher: winCtx.settings?.userName || 'Moi',
+        w: 760,
+        h: 560,
+        code,
+        scan,
+        changelogNote: `Importée depuis le paquet ${f.name}`
+      });
+      invalidateLoaderCache(id);
+      winCtx.changed();
+      winCtx.refreshApps?.();
+      winCtx.notify(`📦 « ${app.name} » convertie depuis ${f.name} et publiée ${app.verified ? '✅ vérifiée par Aliz-OS' : levelLabel(scan.level)}`, 'success', 7000);
+      renderList();
+    } catch (e) {
+      showError(e.message || String(e));
+      winCtx.notify('Conversion APK impossible : ' + (e.message || e), 'error');
+    }
+  }
+
   root.querySelector('.dev-import').addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
     fileInput.value = '';
     if (!f) return;
+    if (/\.(apk|zip)$/i.test(f.name)) {
+      importApkFile(f);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
@@ -427,7 +532,7 @@ export function mount(body, winCtx) {
         }
         winCtx.changed();
         winCtx.refreshApps?.();
-        winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version}) ${app.scan ? levelLabel(app.scan.level) : ''}`, 'success', 6000);
+        winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version}) ${app.verified ? '✅ vérifiée' : (app.scan ? levelLabel(app.scan.level) : '')}`, 'success', 6000);
         renderList();
       } catch (e) {
         showError(e.message || String(e));
@@ -510,7 +615,7 @@ export function mount(body, winCtx) {
         <span class="st-card-icon">${a.icon}</span>
         <div class="fx-grow">
           <div class="dev-row-name"></div>
-          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher} · 📥 ${a.downloads || 0} dl${a.scan ? ' · ' + shieldBadge(a.scan) : ''}${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
+          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher} · 📥 ${a.downloads || 0} dl${a.scan ? ' · ' + shieldBadge(a.scan) : ''}${a.verified ? ' · <span class="sec-verified">✅ vérifié par Aliz-OS</span>' : ''}${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
         </div>
         <div class="dev-row-actions"></div>
       `;
@@ -525,6 +630,14 @@ export function mount(body, winCtx) {
         return b;
       };
       mk('▶ Tester', '', () => testApp(a.id));
+      mk('🔍 Audit', '', () => {
+        const scan = scanAppCode(a.code);
+        const upd = updatePublishedApp(winCtx.vfs, a.id, { scan });
+        invalidateLoaderCache(a.id);
+        if (upd.verified) winCtx.notify(`✅ « ${a.name} » : audit Aliz-OS réussi (${scan.score}/100) — badge « vérifié » attribué`, 'success', 6000);
+        else winCtx.notify(`🔍 audit « ${a.name} » : ${levelLabel(scan.level)} (${scan.score}/100, ${scan.totalFindings} signalements)`, scan.level === LEVELS.DANGER ? 'error' : 'info', 6000);
+        renderList();
+      });
       mk('✏️ Modifier', '', () => {
         editingId = a.id;
         fillForm(a);
