@@ -128,7 +128,7 @@ export function mountWindows(ctx, container, hooks = {}) {
     for (const [id, el] of els) {
       if (!ctx.wm.windows.some((w) => w.id === id)) {
         const mount = mounts.get(id);
-        if (mount && mount.cleanup) mount.cleanup();
+        if (mount && typeof mount.cleanup === 'function') mount.cleanup();
         mounts.delete(id);
         el.classList.add('win-leave');
         setTimeout(() => el.remove(), 160);

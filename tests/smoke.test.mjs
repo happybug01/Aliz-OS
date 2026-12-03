@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.8.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.8.1'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.8.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.8.1'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -317,4 +317,18 @@ test('v1.8.0 : espace développeur — publier ses propres apps dans le Store', 
   for (const cls of ['.dev-code', '.dev-form', '.dev-row', '.dev-error', '.st-pub']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
   }
+});
+
+test('v1.8.1 : fermeture du Studio Dev — cleanup doit être une FONCTION, jamais un objet', async () => {
+  const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  assert.ok(winSrc.includes("typeof mount.cleanup === 'function'"), 'garde typeof avant mount.cleanup() (évite « cleanup is not a function » à la fermeture)');
+  // aucun app ne doit retourner un objet contenant une méthode cleanup
+  const { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(join(ROOT, 'src/apps'))) {
+    if (!f.endsWith('.js')) continue;
+    const src = await readFile(join(ROOT, 'src/apps', f), 'utf8');
+    assert.ok(!/return\s*\{\s*[\s\S]{0,120}?cleanup\s*\(/.test(src), `${f} ne retourne pas un objet avec cleanup()`);
+  }
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(/return \(\) =>/.test(devSrc), 'devstudio retourne une fonction de nettoyage');
 });

@@ -285,9 +285,8 @@ export function mount(body, winCtx) {
   resetForm();
   renderList();
 
-  return {
-    cleanup() {
-      // rien de persistant côté runtime à nettoyer ici (les apps tmp disparaissent au rechargement)
-    }
+  // Convention Aliz-OS : mount retourne une FONCTION de nettoyage (ou rien)
+  return () => {
+    // les apps de test (tmp-*) vivent en mémoire uniquement : rien à nettoyer ici
   };
 }
