@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.9.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.10.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.9.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.10.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -359,6 +359,34 @@ test('v1.9.0 : Studio Dev v2 — éditeur avancé, aperçu live, modèles, paque
 
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.dev-editor-wrap', '.dev-gutter', '.dev-highlight', '.dev-code', '.tok-kw', '.dev-lint', '.dev-preview', '.dev-console', '.st-shot-live', '.st-live-badge']) {
+    assert.ok(fs.includes(cls), `classe ${cls} présente`);
+  }
+});
+
+test('v1.10.0 : scan de sécurité des apps publiées (garde-fou publish + install)', async () => {
+  const sec = await readFile(join(ROOT, 'src/core/security.js'), 'utf8');
+  assert.ok(sec.includes('export function scanAppCode'), 'moteur de scan');
+  assert.ok(sec.includes("LEVELS = Object.freeze"), 'niveaux safe/warning/danger');
+  assert.ok(sec.includes('eval') && sec.includes('sendBeacon') && sec.includes('dyn-import'), 'règles eval/exfiltration/import externe');
+  assert.ok(sec.includes('export function sanitizeScan'), 'sanitize du scan persisté');
+
+  const pub = await readFile(join(ROOT, 'src/core/publisher.js'), 'utf8');
+  assert.ok(pub.includes('scan: sanitizeScan(a.scan)'), 'scan persisté dans published.json');
+  assert.ok(pub.includes('scan: sanitizeScan(def.scan) || scanAppCode'), 'scan à la publication');
+  assert.ok(pub.includes('scan: scanAppCode(code)'), 'scan systématique à l’import de paquet');
+
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(devSrc.includes('dev-scan'), 'panneau de rapport de scan dans le Studio Dev');
+  assert.ok(devSrc.includes('LEVELS.DANGER') && devSrc.includes('dev-force'), 'publication bloquée si danger (sauf override)');
+  assert.ok(devSrc.includes('Import annulé : paquet dangereux'), 'import de paquet dangereux soumis à confirmation');
+
+  const storeSrc = await readFile(join(ROOT, 'src/apps/store.js'), 'utf8');
+  assert.ok(storeSrc.includes('st-security'), 'section Sécurité dans la fiche');
+  assert.ok(storeSrc.includes('Installation annulée') || storeSrc.includes('Installer quand même'), 'garde à l’installation (confirm si danger)');
+  assert.ok(storeSrc.includes('sec-badge'), 'badge 🛡️ sur les cartes');
+
+  const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.dev-scan', '.dev-scan-bar-fill', '.sec-badge', '.st-security', '.sec-report', '.dev-force-wrap']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
   }
 });

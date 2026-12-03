@@ -6,6 +6,7 @@ import {
 } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, install, isInstalled, categories } from '../core/store.js';
 import { downloadTextFile } from '../ui/saveui.js';
+import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
 
 // ---- Modèles d'apps (pas de backticks imbriqués : concaténation) ----
 function tpl(lines) { return lines.join('\n'); }
@@ -141,6 +142,7 @@ export function mount(body, winCtx) {
               </div>
             </div>
             <div class="dev-lint" hidden></div>
+            <div class="dev-scan" hidden></div>
           </div>
           <details class="dev-api">
             <summary>📖 Référence rapide de l’API <code>winCtx</code></summary>
@@ -160,6 +162,7 @@ export function mount(body, winCtx) {
             <button class="fe-btn dev-new">＋ Nouvelle app</button>
             <button class="fe-btn dev-test">🧪 Tester (sans publier)</button>
             <button class="fe-btn dev-publish primary">📤 Publier dans le Store</button>
+            <label class="dev-force-wrap" hidden><input type="checkbox" class="dev-force"> Publier malgré les risques 🚨</label>
             <button class="fe-btn dev-cancel" hidden>✖ Annuler</button>
             <span class="fx-muted dev-status"></span>
           </div>
@@ -196,6 +199,9 @@ export function mount(body, winCtx) {
   const tplEl = root.querySelector('.dev-tpl');
   const errEl = root.querySelector('.dev-error');
   const lintEl = root.querySelector('.dev-lint');
+  const scanEl = root.querySelector('.dev-scan');
+  const forceWrap = root.querySelector('.dev-force-wrap');
+  const forceEl = root.querySelector('.dev-force');
   const statusEl = root.querySelector('.dev-status');
   const publishBtn = root.querySelector('.dev-publish');
   const cancelBtn = root.querySelector('.dev-cancel');
@@ -264,6 +270,7 @@ export function mount(body, winCtx) {
     hlCode.parentElement.scrollLeft = editorScroll.scrollLeft;
     runLint();
   }
+  let lastScan = null;
   function runLint() {
     const { error, warnings } = lintAppSource(form.code.value);
     lintEl.hidden = false;
@@ -282,6 +289,49 @@ export function mount(body, winCtx) {
       lintEl.className = 'dev-lint dev-lint-ok';
       lintEl.textContent = '✅ Aucun problème détecté';
     }
+    // scan de sécurité (rapport façon « Play Protect »)
+    lastScan = scanAppCode(form.code.value);
+    renderScan(lastScan);
+  }
+  function renderScan(scan) {
+    scanEl.hidden = false;
+    scanEl.className = 'dev-scan ' + levelClass(scan.level);
+    scanEl.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'dev-scan-head';
+    head.innerHTML = `<b>🛡️ Scan de sécurité : ${levelLabel(scan.level)}</b><span class="dev-scan-score">${scan.score}/100</span>`;
+    const barWrap = document.createElement('div');
+    barWrap.className = 'dev-scan-bar';
+    const bar = document.createElement('div');
+    bar.className = 'dev-scan-bar-fill ' + levelClass(scan.level);
+    bar.style.width = scan.score + '%';
+    barWrap.appendChild(bar);
+    scanEl.appendChild(head);
+    scanEl.appendChild(barWrap);
+    if (scan.findings.length) {
+      const ul = document.createElement('div');
+      ul.className = 'dev-scan-findings';
+      for (const f of scan.findings.slice(0, 8)) {
+        const d = document.createElement('div');
+        d.className = 'dev-scan-finding sev-' + f.severity;
+        d.textContent = `${f.line ? 'ligne ' + f.line + ' — ' : ''}${f.msg}`;
+        ul.appendChild(d);
+      }
+      if (scan.totalFindings > 8) {
+        const more = document.createElement('div');
+        more.className = 'fx-muted';
+        more.textContent = `… et ${scan.totalFindings - 8} autre(s) signalement(s)`;
+        ul.appendChild(more);
+      }
+      scanEl.appendChild(ul);
+    } else {
+      const ok = document.createElement('div');
+      ok.className = 'fx-muted';
+      ok.textContent = 'Aucun pattern à risque détecté dans le code.';
+      scanEl.appendChild(ok);
+    }
+    forceWrap.hidden = scan.level !== LEVELS.DANGER;
+    if (scan.level !== LEVELS.DANGER) forceEl.checked = false;
   }
   let lintTimer = null;
   form.code.addEventListener('input', () => {
@@ -363,9 +413,21 @@ export function mount(body, winCtx) {
     reader.onload = () => {
       try {
         const app = importAppPackage(winCtx.vfs, String(reader.result), winCtx.settings?.userName || 'Moi');
+        // garde-fou import : paquet dangereux -> confirmation explicite, sinon on annule
+        if (app.scan && app.scan.level === LEVELS.DANGER) {
+          const top = (scanAppCode(app.code).findings.slice(0, 3).map((f) => `• ${f.line ? 'ligne ' + f.line + ' : ' : ''}${f.msg}`).join('\n')) || '';
+          const okForce = window.confirm(`🚨 Ce paquet est classé « dangereux » (score ${app.scan.score}/100) :\n${top}\n\nL'importer quand même ?`);
+          if (!okForce) {
+            unpublishApp(winCtx.vfs, app.id);
+            winCtx.notify('Import annulé : paquet dangereux 🚨', 'error');
+            return;
+          }
+        } else if (app.scan && app.scan.level === LEVELS.WARN) {
+          winCtx.notify(`⚠️ paquet importé avec avertissements de sécurité (score ${app.scan.score}/100)`, 'info', 6000);
+        }
         winCtx.changed();
         winCtx.refreshApps?.();
-        winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version})`, 'success', 6000);
+        winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version}) ${app.scan ? levelLabel(app.scan.level) : ''}`, 'success', 6000);
         renderList();
       } catch (e) {
         showError(e.message || String(e));
@@ -376,6 +438,12 @@ export function mount(body, winCtx) {
   });
 
   let editingId = null;
+
+  function shieldBadge(scan) {
+    if (!scan) return '';
+    const ic = scan.level === 'safe' ? '🛡️' : scan.level === 'warning' ? '⚠️' : '🚨';
+    return `<span class="sec-badge ${levelClass(scan.level)}" title="Scan de sécurité : ${levelLabel(scan.level)} — ${scan.score}/100 (${scan.findings} signalements)">${ic}${scan.score}</span>`;
+  }
 
   function showError(msg) {
     errEl.hidden = false;
@@ -398,6 +466,7 @@ export function mount(body, winCtx) {
       desc: form.desc.value.trim(),
       changelogNote: form.note.value.trim(),
       code: form.code.value,
+      scan: lastScan,
       publisher: winCtx.settings?.userName || 'Moi'
     };
   }
@@ -441,7 +510,7 @@ export function mount(body, winCtx) {
         <span class="st-card-icon">${a.icon}</span>
         <div class="fx-grow">
           <div class="dev-row-name"></div>
-          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher} · 📥 ${a.downloads || 0} dl${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
+          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher} · 📥 ${a.downloads || 0} dl${a.scan ? ' · ' + shieldBadge(a.scan) : ''}${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
         </div>
         <div class="dev-row-actions"></div>
       `;
@@ -513,6 +582,16 @@ export function mount(body, winCtx) {
     if (!def.name) { showError('Donnez un nom à votre app.'); return; }
     const err = validateAppSource(def.code);
     if (err) { showError(err); return; }
+    // garde-fou : scan de sécurité bloquant pour les apps dangereuses
+    const scan = scanAppCode(def.code);
+    lastScan = scan;
+    renderScan(scan);
+    if (scan.level === LEVELS.DANGER && !forceEl.checked) {
+      showError(`🚨 Scan de sécurité : app classée « dangereuse » (score ${scan.score}/100, ${scan.totalFindings} signalements). Cochez « Publier malgré les risques » pour forcer la publication.`);
+      winCtx.notify(`Publication bloquée : score de sécurité ${scan.score}/100 🚨`, 'error', 6000);
+      return;
+    }
+    def.scan = scan;
     publishBtn.disabled = true;
     statusEl.textContent = 'Compilation…';
     try {
@@ -527,6 +606,7 @@ export function mount(body, winCtx) {
       }
       winCtx.changed();
       winCtx.refreshApps?.();
+      forceEl.checked = false;
       resetForm();
       renderList();
       schedulePreview();

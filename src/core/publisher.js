@@ -1,5 +1,6 @@
 import { loadJson, saveJson } from './datastore.js';
 import { APPS } from './apps.js';
+import { scanAppCode, sanitizeScan } from './security.js';
 
 // ---- Espace développeur : apps publiées par l'utilisateur dans le Store ----
 // Le code des apps publiées est stocké dans le VFS (/.donnees/published.json),
@@ -151,6 +152,7 @@ export function sanitizePublished(input) {
       h: Math.min(900, Math.max(300, parseInt(a.h, 10) || 440)),
       downloads: Math.max(0, parseInt(a.downloads, 10) || 0),
       changelog: sanitizeChangelog(a.changelog),
+      scan: sanitizeScan(a.scan),
       code,
       createdAt: String(a.createdAt || new Date().toISOString().slice(0, 10)),
       updatedAt: String(a.updatedAt || a.createdAt || new Date().toISOString().slice(0, 10))
@@ -192,6 +194,7 @@ export function publishApp(vfs, def) {
     changelog: sanitizeChangelog(Array.isArray(def.changelog) && def.changelog.length
       ? def.changelog
       : [{ version, date: now, note: def.changelogNote || 'Publication initiale' }]),
+    scan: sanitizeScan(def.scan) || scanAppCode(String(def.code || '')),
     code: String(def.code || ''),
     createdAt: now,
     updatedAt: now
@@ -251,6 +254,7 @@ function toAppDef(p) {
     version: p.version,
     downloads: p.downloads || 0,
     changelog: sanitizeChangelog(p.changelog),
+    scan: sanitizeScan(p.scan),
     code: p.code
   };
 }
@@ -373,6 +377,7 @@ export function importAppPackage(vfs, jsonText, publisher) {
   const baseName = String(data.name).trim().slice(0, 40);
   const exists = loadPublished(vfs).apps.some((a) => a.name === baseName);
   const name = exists ? baseName.slice(0, 35) + ' (copie)' : baseName;
+  const code = String(data.code);
   const app = publishApp(vfs, {
     name,
     icon: data.icon,
@@ -383,7 +388,8 @@ export function importAppPackage(vfs, jsonText, publisher) {
     publisher: publisher || data.publisher || 'Moi',
     w: data.w,
     h: data.h,
-    code: String(data.code),
+    code,
+    scan: scanAppCode(code), // scan de sécurité systématique à l'import d'un paquet externe
     changelogNote: 'Importée depuis un paquet .alizapp.json'
   });
   if (Array.isArray(data.changelog) && data.changelog.length) {

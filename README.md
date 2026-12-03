@@ -36,6 +36,7 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 | ℹ️ À propos | Version, raccourcis, crédits |
 | 🛍️ **Store** | **Magasin d’applications** : fiches détaillées (⭐ notes et avis publiables, captures, changelog, éditeur, taille, téléchargements), tri (populaires / mieux notés / nouveautés), badges « MAJ dispo », « Vous aimerez aussi » — **installer / désinstaller** (chargement à la demande, état et avis sauvegardés dans `.alizeos.json`) |
 | 👨‍💻 **Studio Dev** | **Mini-IDE embarqué** : éditeur (numéros de ligne, coloration, lint en direct), **aperçu en direct** avec console, 5 modèles, import/export de paquets `.alizapp.json`, changelog par version — publiez vos apps dans le Store (catégorie 🧑‍💻 Communauté), avec **aperçu live** dans leur fiche ; le code part dans votre sauvegarde `.alizeos.json` |
+| 🛡️ **Scan de sécurité** | Chaque app publiée est **scannée** (eval, imports externes, exfiltration, obfuscation…) : score /100 + rapport avec n° de ligne, **publication bloquée si « dangereuse »** (sauf override), **garde à l’installation** dans le Store, badge 🛡️/⚠️/🚨 sur les cartes et les fiches, rapport détaillé dans la fiche |
 | ✅ Tâches | Liste persistante : ajouter/cocher/filtrer/supprimer |
 | 📅 Calendrier | Vue mois, événements par jour, aujourd'hui surligné |
 | 👤 Contacts | Carnet local avec recherche (nom/tél/email/note) |

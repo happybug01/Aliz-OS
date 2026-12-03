@@ -2,6 +2,7 @@ import { APPS } from '../core/apps.js';
 import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, bumpDownload, buildPreviewSrcdoc, COMMUNITY_CATEGORY } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
+import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -54,6 +55,18 @@ export function mount(body, winCtx) {
     try {
       if (def && def.published) {
         await resolvePublishedLoader(winCtx.vfs, id);
+        // garde-fou : scan de sécurité du code publié avant installation
+        const scan = scanAppCode(def.code || '');
+        if (scan.level === LEVELS.DANGER) {
+          const top = scan.findings.slice(0, 3).map((f) => `• ${f.line ? 'ligne ' + f.line + ' : ' : ''}${f.msg}`).join('\n');
+          if (!window.confirm(`🚨 Scan de sécurité : « ${def.name} » est classée « dangereuse » (score ${scan.score}/100) :\n${top}\n\nInstaller quand même ?`)) {
+            winCtx.notify('Installation annulée — app signalée 🛡️', 'info');
+            render(); // réactive le bouton Installer
+            return;
+          }
+        } else if (scan.level === LEVELS.WARN) {
+          winCtx.notify(`⚠️ « ${def.name} » : ${scan.totalFindings} avertissement(s) de sécurité (score ${scan.score}/100)`, 'info', 6000);
+        }
         bumpDownload(winCtx.vfs, id); // stat « téléchargements » de la fiche
       } else {
         await import(`../apps/${id}.js`);
@@ -64,6 +77,7 @@ export function mount(body, winCtx) {
       render();
     } catch (err) {
       winCtx.notify(`Installation impossible : ${err.message}`, 'error');
+      render(); // réactive le bouton Installer
     }
   }
 
@@ -131,7 +145,7 @@ export function mount(body, winCtx) {
       <div class="st-card-icon">${def.icon}</div>
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
-        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}</div>
+        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}${def.published && def.scan ? ` · <span class="sec-badge ${levelClass(def.scan.level)}" title="Scan de sécurité : ${levelLabel(def.scan.level)} — ${def.scan.score}/100">${def.scan.level === 'safe' ? '🛡️' : def.scan.level === 'warning' ? '⚠️' : '🚨'}${def.scan.score}</span>` : ''}</div>
         <div class="st-card-desc fx-muted"></div>
         <div class="st-card-meta">${metaLine}${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
       </div>
@@ -260,6 +274,7 @@ export function mount(body, winCtx) {
         </div>
       </div>
       <p class="st-detail-desc"></p>
+      <div class="st-security"></div>
       <div class="st-section-title">🖼 Aperçu</div>
       <div class="st-shots"></div>
       <div class="st-section-title">🆕 Nouveautés (v${meta.version} · publiée le ${meta.releasedAt})${upd ? ' <span class="st-maj">mise à jour disponible</span>' : ''}</div>
@@ -280,6 +295,24 @@ export function mount(body, winCtx) {
     wrap.querySelector('.st-detail-name').textContent = def.name;
     wrap.querySelector('.st-detail-sub').textContent = `${def.hint}`;
     wrap.querySelector('.st-detail-desc').textContent = meta.longDesc;
+
+    // bloc sécurité : app officielle = auditée ; app publiée = scan du code (persisté ou recalculé)
+    const secEl = wrap.querySelector('.st-security');
+    if (!def.published) {
+      secEl.innerHTML = '<div class="sec-badge sec-safe big">🛡️ App officielle Aliz-OS Labs — code audité</div>';
+    } else {
+      const scan = def.scan && def.scan.score !== undefined ? def.scan : scanAppCode(def.code || '');
+      const full = scanAppCode(def.code || '');
+      secEl.innerHTML = `
+        <div class="sec-head">
+          <span class="sec-badge ${levelClass(scan.level)} big">${levelLabel(scan.level)}</span>
+          <b>Score de sécurité : ${scan.score}/100</b>
+          <span class="fx-muted">scanné le ${scan.at || '—'} · ${scan.findings || full.totalFindings} signalement(s) · éditeur : ${def.publisher || 'Moi'}</span>
+        </div>
+        <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(scan.level)}" style="width:${scan.score}%"></div></div>
+        ${full.totalFindings ? `<details class="sec-report"><summary>🔍 Voir le rapport de scan (${full.totalFindings} signalements)</summary><div class="dev-scan-findings">${full.findings.slice(0, 12).map((f) => `<div class="dev-scan-finding sev-${f.severity}">${f.line ? 'ligne ' + f.line + ' — ' : ''}${f.msg}</div>`).join('')}</div></details>` : '<div class="fx-muted">Aucun pattern à risque détecté.</div>'}
+      `;
+    }
     wrap.querySelector('.st-back').addEventListener('click', () => { view = null; render(); });
 
     // actions

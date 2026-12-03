@@ -105,6 +105,9 @@ export function metaFor(appIdOrDef, catalog = APPS) {
   ];
   return {
     publisher: explicit.publisher ?? 'Aliz-OS Labs',
+    security: app.published
+      ? (app.scan ? { ...app.scan, official: false } : null)
+      : { official: true, level: 'safe', score: 100, at: '—' },
     version,
     rating,
     ratingsCount,
