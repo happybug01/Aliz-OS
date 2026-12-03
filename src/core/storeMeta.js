@@ -78,7 +78,9 @@ export function metaFor(appIdOrDef, catalog = APPS) {
       sizeKb: Math.max(1, Math.round((app.code || '').length / 1024)),
       releasedAt: app.createdAt || new Date().toISOString().slice(0, 10),
       longDesc: app.desc || app.hint || '',
-      changelog: [`${app.version || '1.0.0'} — publiée par ${app.publisher || 'Moi'} dans le Store`],
+      changelog: Array.isArray(app.changelog) && app.changelog.length
+        ? app.changelog.map((e) => `${e.version} — ${e.note || 'mise à jour'}${e.date ? ` (${e.date})` : ''}`)
+        : [`${app.version || '1.0.0'} — publiée par ${app.publisher || 'Moi'} dans le Store`],
       reviews: []
     };
   }

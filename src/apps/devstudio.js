@@ -1,12 +1,19 @@
 import { APPS } from '../core/apps.js';
-import { COMMUNITY_CATEGORY, publishApp, updatePublishedApp, unpublishApp, loadPublished, validateAppSource, compileAppSource, addRuntimeApp, invalidateLoaderCache, allApps } from '../core/publisher.js';
+import {
+  COMMUNITY_CATEGORY, publishApp, updatePublishedApp, unpublishApp, loadPublished,
+  validateAppSource, lintAppSource, compileAppSource, addRuntimeApp, invalidateLoaderCache, allApps,
+  highlightJS, buildPreviewSrcdoc, exportApp, importAppPackage, slugify
+} from '../core/publisher.js';
 import { loadStoreState, saveStoreState, install, isInstalled, categories } from '../core/store.js';
+import { downloadTextFile } from '../ui/saveui.js';
 
-// Modèle de code proposé dans l'éditeur (pas de backticks imbriqués : concaténation)
-export const APP_TEMPLATE = [
+// ---- Modèles d'apps (pas de backticks imbriqués : concaténation) ----
+function tpl(lines) { return lines.join('\n'); }
+
+export const APP_TEMPLATE = tpl([
   '// Application Aliz-OS — exportez OBLIGATOIREMENT :',
   '//   export function mount(body, winCtx) { ... }',
-  '// winCtx disponible : notify(msg, type), setTitle(t), close(), openApp(id),',
+  '// winCtx : notify(msg, type), setTitle(t), close(), openApp(id),',
   '//   changed() (déclenche la sauvegarde), settings, vfs, wm, clipboard',
   'export function mount(body, winCtx) {',
   "  body.innerHTML = '<div style=\"padding:18px\">' +",
@@ -17,7 +24,78 @@ export const APP_TEMPLATE = [
   '  let n = 0;',
   "  body.querySelector('#c').addEventListener('click', (e) => { n++; e.target.textContent = n; });",
   '}'
-].join('\n');
+]);
+
+export const TEMPLATES = [
+  { id: 'compteur', name: '🧮 Compteur', icon: '🧮', code: APP_TEMPLATE },
+  {
+    id: 'de', name: '🎲 Lancer de dé', icon: '🎲',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  body.innerHTML = '<div style=\"padding:18px;text-align:center\">' +",
+      "    '<div id=\"r\" style=\"font-size:56px\">🎲</div>' +",
+      "    '<p><button class=\"fe-btn\" id=\"b\">Lancer le dé</button></p></div>';",
+      "  body.querySelector('#b').addEventListener('click', () => {",
+      "    const faces = ['⚀','⚁','⚂','⚃','⚄','⚅'];",
+      "    body.querySelector('#r').textContent = faces[Math.floor(Math.random() * 6)];",
+      '  });',
+      '}'
+    ])
+  },
+  {
+    id: 'paint', name: '🎨 Mini Paint', icon: '🎨',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  body.innerHTML = '<canvas id=\"cv\" width=\"520\" height=\"300\" style=\"border:1px solid #444;border-radius:8px;background:#fff;touch-action:none\"></canvas>';",
+      "  const cv = body.querySelector('#cv');",
+      '  const ctx = cv.getContext("2d");',
+      '  ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = "#7c6cff";',
+      '  let drawing = false;',
+      '  const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };',
+      '  cv.addEventListener("pointerdown", (e) => { drawing = true; ctx.beginPath(); const [x, y] = pos(e); ctx.moveTo(x, y); });',
+      '  cv.addEventListener("pointermove", (e) => { if (!drawing) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });',
+      '  window.addEventListener("pointerup", () => { drawing = false; });',
+      '}'
+    ])
+  },
+  {
+    id: 'cible', name: '🎯 Clic rapide', icon: '🎯',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  body.innerHTML = '<div style=\"padding:14px\"><p>Score : <b id=\"s\">0</b> — cliquez la cible ! <button class=\"fe-btn\" id=\"again\" hidden>Rejouer</button></p>' +",
+      "    '<div id=\"zone\" style=\"position:relative;height:260px;background:#141a30;border-radius:10px;overflow:hidden\"></div></div>';",
+      '  const zone = body.querySelector("#zone");',
+      '  let score = 0, left = 10, timer;',
+      '  const s = body.querySelector("#s");',
+      '  function place() {',
+      '    zone.innerHTML = "";',
+      "    const b = document.createElement('button');",
+      "    b.textContent = '🎯'; b.style.cssText = 'position:absolute;font-size:40px;background:none;border:none;cursor:pointer';",
+      '    b.style.left = Math.random() * (zone.clientWidth - 50) + "px";',
+      '    b.style.top = Math.random() * (zone.clientHeight - 50) + "px";',
+      '    b.addEventListener("click", () => { score++; s.textContent = score; place(); });',
+      '    zone.appendChild(b);',
+      '  }',
+      '  place();',
+      '  timer = setInterval(() => { left--; if (left <= 0) { clearInterval(timer); zone.innerHTML = "<p style=\\"padding:10px\\">⏰ Temps écoulé ! Score final : " + score + "</p>"; body.querySelector("#again").hidden = false; } }, 1000);',
+      "  body.querySelector('#again').addEventListener('click', () => { score = 0; left = 10; s.textContent = 0; clearInterval(timer); place(); timer = setInterval(() => { left--; if (left <= 0) { clearInterval(timer); body.querySelector('#again').hidden = false; } }, 1000); body.querySelector('#again').hidden = true; });",
+      '  return () => clearInterval(timer);',
+      '}'
+    ])
+  },
+  {
+    id: 'carte', name: '🪪 Carte de visite', icon: '🪪',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  const me = (winCtx.settings && winCtx.settings.userName) || 'Moi';",
+      "  body.innerHTML = '<div style=\"margin:24px auto;max-width:320px;padding:20px;border-radius:16px;background:linear-gradient(135deg,#7c6cff,#22d3ee);color:#fff;text-align:center\">' +",
+      "    '<div style=\"font-size:44px\">🪪</div><h2 style=\"margin:6px 0\">' + me + '</h2>' +",
+      "    '<p style=\"margin:0;opacity:.9\">Développeur Aliz-OS — app publiée depuis le Studio Dev 👨‍💻</p></div>';",
+      '  winCtx.setTitle("Carte de " + me);',
+      '}'
+    ])
+  }
+];
 
 const EMOJIS = ['🧩', '🚀', '⭐', '🎮', '🧮', '📌', '💡', '🔧', '🎨', '🐱', '🌱', '⚡', '🎵', '📷'];
 
@@ -28,38 +106,75 @@ export function mount(body, winCtx) {
     <div class="fx-toolbar">
       <span class="st-logo">👨‍💻</span>
       <strong class="st-title">Studio Dev</strong>
-      <button class="fe-btn dev-new">＋ Nouvelle app</button>
+      <select class="fx-input dev-tpl" title="Partir d’un modèle"></select>
+      <button class="fe-btn dev-pv-toggle" title="Afficher/masquer l’aperçu en direct">👁 Aperçu</button>
+      <button class="fe-btn dev-import" title="Importer un paquet .alizapp.json">📥 Importer</button>
+      <input type="file" class="dev-file" accept=".json,application/json" hidden>
       <span class="fx-spacer"></span>
       <span class="fx-muted">publiez vos apps dans le Store 🛍️</span>
     </div>
-    <div class="dev-body">
-      <div class="st-section-title">📦 Mes applications publiées</div>
-      <div class="dev-list"></div>
-      <div class="st-section-title">✏️ Éditeur d'application</div>
-      <div class="dev-form">
-        <div class="dev-grid">
-          <label>Nom <input class="fx-input dev-name" maxlength="40" placeholder="Mon super app"></label>
-          <label>Icône <input class="fx-input dev-icon" maxlength="8" value="🧩"></label>
-          <label>Catégorie <select class="fx-input dev-cat"></select></label>
-          <label>Version <input class="fx-input dev-version" maxlength="10" value="1.0.0"></label>
-          <label>Largeur <input class="fx-input dev-w" type="number" min="320" max="1200" value="560"></label>
-          <label>Hauteur <input class="fx-input dev-h" type="number" min="300" max="900" value="440"></label>
+    <div class="dev-main">
+      <div class="dev-col">
+        <div class="st-section-title">📦 Mes applications publiées</div>
+        <div class="dev-list"></div>
+        <div class="st-section-title">✏️ Éditeur d'application</div>
+        <div class="dev-form">
+          <div class="dev-grid">
+            <label>Nom <input class="fx-input dev-name" maxlength="40" placeholder="Mon super app"></label>
+            <label>Icône <input class="fx-input dev-icon" maxlength="8" value="🧩"></label>
+            <label>Catégorie <select class="fx-input dev-cat"></select></label>
+            <label>Version <input class="fx-input dev-version" maxlength="10" value="1.0.0"></label>
+            <label>Largeur <input class="fx-input dev-w" type="number" min="320" max="1200" value="560"></label>
+            <label>Hauteur <input class="fx-input dev-h" type="number" min="300" max="900" value="440"></label>
+          </div>
+          <div class="dev-emoji-row"></div>
+          <label class="dev-field">Description courte <input class="fx-input dev-hint" maxlength="120" placeholder="Ce que fait votre app en une ligne"></label>
+          <label class="dev-field">Description longue <textarea class="fx-input dev-desc" rows="2" maxlength="600" placeholder="Description détaillée affichée dans la fiche du Store…"></textarea></label>
+          <label class="dev-field">Quoi de neuf dans cette version ? <input class="fx-input dev-note" maxlength="200" placeholder="ex : ajout d’un bouton, correction d’un bug…"></label>
+          <div class="dev-field">
+            <span class="fx-muted">Code de l'application (module ES — exportez <code>mount(body, winCtx)</code>)</span>
+            <div class="dev-editor-wrap">
+              <div class="dev-gutter" aria-hidden="true">1</div>
+              <div class="dev-editor-scroll">
+                <pre class="dev-highlight" aria-hidden="true"><code></code></pre>
+                <textarea class="fx-input dev-code" rows="14" spellcheck="false" placeholder="export function mount(body, winCtx) { … }"></textarea>
+              </div>
+            </div>
+            <div class="dev-lint" hidden></div>
+          </div>
+          <details class="dev-api">
+            <summary>📖 Référence rapide de l’API <code>winCtx</code></summary>
+            <ul>
+              <li><code>winCtx.notify(msg, type)</code> — toast dans l’OS (type : info/success/error)</li>
+              <li><code>winCtx.setTitle(t)</code> — change le titre de la fenêtre</li>
+              <li><code>winCtx.close()</code> / <code>winCtx.openApp(id)</code> — fenêtres</li>
+              <li><code>winCtx.changed()</code> — marque la session à sauvegarder (.alizeos.json)</li>
+              <li><code>winCtx.settings</code> — réglages (userName, accent, …)</li>
+              <li><code>winCtx.vfs</code> — système de fichiers virtuel (readFile/writeFile via core/vfs)</li>
+              <li>retournez <code>() => …</code> depuis <code>mount</code> pour nettoyer à la fermeture</li>
+            </ul>
+          </details>
+          <div class="dev-hint fx-muted">⚠️ Le code publié s'exécute dans votre navigateur, comme n'importe quelle page web : ne publiez/importez que du code de confiance. L'app est stockée dans votre sauvegarde <code>.alizeos.json</code> — exportez un paquet <code>.alizapp.json</code> pour la partager.</div>
+          <div class="dev-error" hidden></div>
+          <div class="fx-toolbar dev-actions">
+            <button class="fe-btn dev-new">＋ Nouvelle app</button>
+            <button class="fe-btn dev-test">🧪 Tester (sans publier)</button>
+            <button class="fe-btn dev-publish primary">📤 Publier dans le Store</button>
+            <button class="fe-btn dev-cancel" hidden>✖ Annuler</button>
+            <span class="fx-muted dev-status"></span>
+          </div>
         </div>
-        <div class="dev-emoji-row"></div>
-        <label class="dev-field">Description courte <input class="fx-input dev-hint" maxlength="120" placeholder="Ce que fait votre app en une ligne"></label>
-        <label class="dev-field">Description longue <textarea class="fx-input dev-desc" rows="2" maxlength="600" placeholder="Description détaillée affichée dans la fiche du Store…"></textarea></label>
-        <div class="dev-field">
-          <span class="fx-muted">Code de l'application (module ES — exportez <code>mount(body, winCtx)</code>)</span>
-          <textarea class="fx-input dev-code" rows="14" spellcheck="false" placeholder="export function mount(body, winCtx) { … }"></textarea>
+      </div>
+      <div class="dev-preview-pane" hidden>
+        <div class="fx-toolbar">
+          <strong>👁 Aperçu en direct</strong>
+          <span class="fx-muted dev-pv-status">…</span>
+          <span class="fx-spacer"></span>
+          <button class="fe-btn dev-pv-refresh" title="Relancer l’aperçu">↻</button>
         </div>
-        <div class="dev-hint fx-muted">⚠️ Le code publié s'exécute dans votre navigateur, comme n'importe quelle page web : ne publiez que du code de confiance. L'app est stockée dans votre sauvegarde <code>.alizeos.json</code>.</div>
-        <div class="dev-error" hidden></div>
-        <div class="fx-toolbar dev-actions">
-          <button class="fe-btn dev-test">🧪 Tester (sans publier)</button>
-          <button class="fe-btn dev-publish primary">📤 Publier dans le Store</button>
-          <button class="fe-btn dev-cancel" hidden>✖ Annuler</button>
-          <span class="fx-muted dev-status"></span>
-        </div>
+        <iframe class="dev-preview" sandbox="allow-scripts" title="Aperçu en direct de l’application"></iframe>
+        <div class="dev-console-title">🖥 Console <button class="fe-btn dev-pv-clear" title="Vider la console">🧹</button></div>
+        <div class="dev-console fx-muted"></div>
       </div>
     </div>
   `;
@@ -75,12 +190,49 @@ export function mount(body, winCtx) {
     h: root.querySelector('.dev-h'),
     hint: root.querySelector('.dev-hint'),
     desc: root.querySelector('.dev-desc'),
+    note: root.querySelector('.dev-note'),
     code: root.querySelector('.dev-code')
   };
+  const tplEl = root.querySelector('.dev-tpl');
   const errEl = root.querySelector('.dev-error');
+  const lintEl = root.querySelector('.dev-lint');
   const statusEl = root.querySelector('.dev-status');
   const publishBtn = root.querySelector('.dev-publish');
   const cancelBtn = root.querySelector('.dev-cancel');
+  const gutter = root.querySelector('.dev-gutter');
+  const hlCode = root.querySelector('.dev-highlight code');
+  const editorScroll = root.querySelector('.dev-editor-scroll');
+  const pvPane = root.querySelector('.dev-preview-pane');
+  const pvFrame = root.querySelector('.dev-preview');
+  const pvStatus = root.querySelector('.dev-pv-status');
+  const pvConsole = root.querySelector('.dev-console');
+  const fileInput = root.querySelector('.dev-file');
+
+  // modèles
+  const tplPlaceholder = document.createElement('option');
+  tplPlaceholder.value = '';
+  tplPlaceholder.textContent = '🧩 Modèles…';
+  tplEl.appendChild(tplPlaceholder);
+  for (const t of TEMPLATES) {
+    const o = document.createElement('option');
+    o.value = t.id;
+    o.textContent = t.name;
+    tplEl.appendChild(o);
+  }
+  tplEl.addEventListener('change', () => {
+    const t = TEMPLATES.find((x) => x.id === tplEl.value);
+    if (!t) return;
+    if (form.code.value.trim() && form.code.value !== t.code && !window.confirm('Remplacer le code actuel par le modèle « ' + t.name + ' » ?')) {
+      tplEl.value = '';
+      return;
+    }
+    form.code.value = t.code;
+    form.icon.value = t.icon;
+    if (!form.name.value.trim()) form.name.value = t.name.replace(/^[^\w\p{L}]+/u, '').trim() || 'Mon app';
+    tplEl.value = '';
+    syncEditor();
+    schedulePreview();
+  });
 
   for (const c of [COMMUNITY_CATEGORY, ...categories(APPS)]) {
     const o = document.createElement('option');
@@ -99,14 +251,128 @@ export function mount(body, winCtx) {
     emojiRow.appendChild(b);
   }
 
-  // Tab = 2 espaces dans l'éditeur de code
+  // ---- éditeur : coloration + numéros de ligne + scroll synchronisé + lint ----
+  function syncEditor() {
+    const v = form.code.value;
+    hlCode.innerHTML = highlightJS(v);
+    const lines = v.split('\n').length;
+    gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
+    form.code.scrollTop = editorScroll.scrollTop;
+    form.code.scrollLeft = editorScroll.scrollLeft;
+    gutter.scrollTop = editorScroll.scrollTop;
+    hlCode.parentElement.scrollTop = editorScroll.scrollTop;
+    hlCode.parentElement.scrollLeft = editorScroll.scrollLeft;
+    runLint();
+  }
+  function runLint() {
+    const { error, warnings } = lintAppSource(form.code.value);
+    lintEl.hidden = false;
+    if (error) {
+      lintEl.className = 'dev-lint dev-lint-err';
+      lintEl.textContent = '❌ ' + error;
+    } else if (warnings.length) {
+      lintEl.className = 'dev-lint dev-lint-warn';
+      lintEl.innerHTML = '';
+      for (const w of warnings) {
+        const d = document.createElement('div');
+        d.textContent = `⚠️ ligne ${w.line} : ${w.msg}`;
+        lintEl.appendChild(d);
+      }
+    } else {
+      lintEl.className = 'dev-lint dev-lint-ok';
+      lintEl.textContent = '✅ Aucun problème détecté';
+    }
+  }
+  let lintTimer = null;
+  form.code.addEventListener('input', () => {
+    syncEditor();
+    clearTimeout(lintTimer);
+    lintTimer = setTimeout(schedulePreview, 500);
+  });
+  form.code.addEventListener('scroll', () => {
+    gutter.scrollTop = form.code.scrollTop;
+    hlCode.parentElement.scrollTop = form.code.scrollTop;
+    hlCode.parentElement.scrollLeft = form.code.scrollLeft;
+  });
   form.code.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
       e.preventDefault();
       const { selectionStart: s, selectionEnd: t, value } = form.code;
       form.code.value = value.slice(0, s) + '  ' + value.slice(t);
       form.code.selectionStart = form.code.selectionEnd = s + 2;
+      syncEditor();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const s = form.code.selectionStart;
+      const lineStart = form.code.value.lastIndexOf('\n', s - 1) + 1;
+      const indent = (form.code.value.slice(lineStart, s).match(/^[ \t]*/) || [''])[0];
+      form.code.value = form.code.value.slice(0, s) + '\n' + indent + form.code.value.slice(form.code.selectionEnd);
+      form.code.selectionStart = form.code.selectionEnd = s + 1 + indent.length;
+      syncEditor();
     }
+  });
+
+  // ---- aperçu en direct + console ----
+  let pvTimer = null;
+  function schedulePreview() {
+    if (pvPane.hidden) return;
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(refreshPreview, 400);
+  }
+  function refreshPreview() {
+    if (pvPane.hidden) return;
+    pvConsole.innerHTML = '';
+    pvStatus.textContent = 'compilation…';
+    pvFrame.srcdoc = buildPreviewSrcdoc(form.code.value);
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object' || !d.__aliz) return;
+    if (d.__aliz === 'pv-log') {
+      const line = document.createElement('div');
+      line.className = 'pv-line pv-' + (d.level || 'log');
+      line.textContent = `[${d.level}] ${d.text}`;
+      pvConsole.appendChild(line);
+      pvConsole.scrollTop = pvConsole.scrollHeight;
+    } else if (d.__aliz === 'pv-err') {
+      const line = document.createElement('div');
+      line.className = 'pv-line pv-error';
+      line.textContent = `❌ ${d.msg} (ligne ${d.line || '?'})`;
+      pvConsole.appendChild(line);
+      pvStatus.textContent = '❌ erreur — voir la console';
+      pvConsole.scrollTop = pvConsole.scrollHeight;
+    } else if (d.__aliz === 'pv-ready') {
+      pvStatus.textContent = '✅ aperçu prêt';
+    }
+  });
+  root.querySelector('.dev-pv-toggle').addEventListener('click', () => {
+    pvPane.hidden = !pvPane.hidden;
+    root.querySelector('.dev-main').classList.toggle('with-preview', !pvPane.hidden);
+    if (!pvPane.hidden) refreshPreview();
+  });
+  root.querySelector('.dev-pv-refresh').addEventListener('click', refreshPreview);
+  root.querySelector('.dev-pv-clear').addEventListener('click', () => { pvConsole.innerHTML = ''; });
+
+  // ---- import de paquet .alizapp.json ----
+  root.querySelector('.dev-import').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const app = importAppPackage(winCtx.vfs, String(reader.result), winCtx.settings?.userName || 'Moi');
+        winCtx.changed();
+        winCtx.refreshApps?.();
+        winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version})`, 'success', 6000);
+        renderList();
+      } catch (e) {
+        showError(e.message || String(e));
+        winCtx.notify('Import impossible : ' + (e.message || e), 'error');
+      }
+    };
+    reader.readAsText(f);
   });
 
   let editingId = null;
@@ -130,6 +396,7 @@ export function mount(body, winCtx) {
       h: parseInt(form.h.value, 10) || 440,
       hint: form.hint.value.trim(),
       desc: form.desc.value.trim(),
+      changelogNote: form.note.value.trim(),
       code: form.code.value,
       publisher: winCtx.settings?.userName || 'Moi'
     };
@@ -144,7 +411,9 @@ export function mount(body, winCtx) {
     form.h.value = def.h || 440;
     form.hint.value = def.hint || '';
     form.desc.value = def.desc || '';
+    form.note.value = '';
     form.code.value = def.code || APP_TEMPLATE;
+    syncEditor();
   }
 
   function resetForm() {
@@ -162,7 +431,7 @@ export function mount(body, winCtx) {
     const apps = loadPublished(winCtx.vfs).apps;
     listEl.innerHTML = '';
     if (!apps.length) {
-      listEl.innerHTML = '<div class="fx-empty">Aucune app publiée pour le moment — créez-en une ci-dessous 👇</div>';
+      listEl.innerHTML = '<div class="fx-empty">Aucune app publiée pour le moment — choisissez un modèle puis publiez 👇 (ou importez un .alizapp.json)</div>';
       return;
     }
     for (const a of apps) {
@@ -172,31 +441,46 @@ export function mount(body, winCtx) {
         <span class="st-card-icon">${a.icon}</span>
         <div class="fx-grow">
           <div class="dev-row-name"></div>
-          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher}${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
+          <div class="fx-muted">${a.category} · v${a.version} · par ${a.publisher} · 📥 ${a.downloads || 0} dl${isInstalled(state, a.id) ? ' · ✅ installée' : ''}</div>
         </div>
         <div class="dev-row-actions"></div>
       `;
       row.querySelector('.dev-row-name').textContent = a.name;
       const actions = row.querySelector('.dev-row-actions');
-      const test = document.createElement('button');
-      test.className = 'fe-btn';
-      test.textContent = '▶ Tester';
-      test.addEventListener('click', () => testApp(a.id));
-      const edit = document.createElement('button');
-      edit.className = 'fe-btn';
-      edit.textContent = '✏️ Modifier';
-      edit.addEventListener('click', () => { editingId = a.id; fillForm(a); publishBtn.textContent = '💾 Enregistrer les modifications'; cancelBtn.hidden = false; clearError(); statusEl.textContent = 'Édition de « ' + a.name + ' »'; form.name.focus(); });
-      const del = document.createElement('button');
-      del.className = 'fe-btn danger';
-      del.textContent = '🗑 Supprimer';
-      del.addEventListener('click', () => deleteApp(a.id));
-      actions.append(test, edit, del);
+      const mk = (label, cls, fn) => {
+        const b = document.createElement('button');
+        b.className = 'fe-btn ' + cls;
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        actions.appendChild(b);
+        return b;
+      };
+      mk('▶ Tester', '', () => testApp(a.id));
+      mk('✏️ Modifier', '', () => {
+        editingId = a.id;
+        fillForm(a);
+        publishBtn.textContent = '💾 Enregistrer les modifications';
+        cancelBtn.hidden = false;
+        clearError();
+        statusEl.textContent = 'Édition de « ' + a.name + ' »';
+        form.name.focus();
+        schedulePreview();
+      });
+      mk('📦 Exporter', '', () => {
+        try {
+          const pkg = exportApp(winCtx.vfs, a.id);
+          downloadTextFile(slugify(a.name) + '.alizapp.json', JSON.stringify(pkg, null, 2));
+          winCtx.notify(`📦 paquet « ${slugify(a.name)}.alizapp.json » téléchargé`, 'success');
+        } catch (e) {
+          winCtx.notify('Export impossible : ' + (e.message || e), 'error');
+        }
+      });
+      mk('🗑 Supprimer', 'danger', () => deleteApp(a.id));
       listEl.appendChild(row);
     }
   }
 
   async function testApp(id) {
-    // id publié -> on teste directement ; sinon (édition en cours) on compile le formulaire
     clearError();
     try {
       let appId = id;
@@ -245,6 +529,7 @@ export function mount(body, winCtx) {
       winCtx.refreshApps?.();
       resetForm();
       renderList();
+      schedulePreview();
     } catch (e) {
       showError(e.message || String(e));
       winCtx.notify('Publication impossible : ' + (e.message || e), 'error');
@@ -287,6 +572,7 @@ export function mount(body, winCtx) {
 
   // Convention Aliz-OS : mount retourne une FONCTION de nettoyage (ou rien)
   return () => {
-    // les apps de test (tmp-*) vivent en mémoire uniquement : rien à nettoyer ici
+    clearTimeout(lintTimer);
+    clearTimeout(pvTimer);
   };
 }

@@ -1,6 +1,6 @@
 {
   "name": "alizeos",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Aliz-OS — un système d'exploitation complet dans le navigateur, avec sauvegardes exportables (.alizeos.json)",
   "type": "module",
   "license": "MIT",

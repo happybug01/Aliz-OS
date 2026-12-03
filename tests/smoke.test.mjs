@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.8.1'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.9.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.8.1'"));
+  assert.ok(seed.includes("OS_VERSION = '1.9.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -331,4 +331,34 @@ test('v1.8.1 : fermeture du Studio Dev — cleanup doit être une FONCTION, jama
   }
   const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
   assert.ok(/return \(\) =>/.test(devSrc), 'devstudio retourne une fonction de nettoyage');
+});
+
+test('v1.9.0 : Studio Dev v2 — éditeur avancé, aperçu live, modèles, paquets .alizapp.json', async () => {
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(devSrc.includes('export const TEMPLATES'), 'galerie de modèles');
+  assert.ok((devSrc.match(/id: '/g) || []).length >= 5, 'au moins 5 modèles');
+  assert.ok(devSrc.includes('highlightJS'), 'coloration syntaxique');
+  assert.ok(devSrc.includes('lintAppSource'), 'lint en direct');
+  assert.ok(devSrc.includes('buildPreviewSrcdoc'), 'aperçu en direct (iframe sandboxé)');
+  assert.ok(devSrc.includes('dev-gutter'), 'numéros de ligne');
+  assert.ok(devSrc.includes('importAppPackage') && devSrc.includes('exportApp'), 'import/export .alizapp.json');
+  assert.ok(devSrc.includes('dev-note'), 'champ « quoi de neuf » (changelog)');
+  assert.ok(/return \(\) =>/.test(devSrc), 'cleanup = fonction (v1.8.1)');
+
+  const pub = await readFile(join(ROOT, 'src/core/publisher.js'), 'utf8');
+  assert.ok(pub.includes('export function lintAppSource'), 'lint');
+  assert.ok(pub.includes('export function highlightJS'), 'highlight');
+  assert.ok(pub.includes('export function buildPreviewSrcdoc'), 'srcdoc aperçu');
+  assert.ok(pub.includes("APP_PACKAGE_FORMAT = 'alizapp'"), 'format de paquet');
+  assert.ok(pub.includes('export function bumpDownload'), 'compteur de téléchargements');
+  assert.ok(pub.includes('sanitizeChangelog'), 'changelog persisté');
+
+  const storeSrc = await readFile(join(ROOT, 'src/apps/store.js'), 'utf8');
+  assert.ok(storeSrc.includes('bumpDownload'), 'le Store incrémente les téléchargements à l’install');
+  assert.ok(storeSrc.includes('st-shot-live') && storeSrc.includes('buildPreviewSrcdoc'), 'aperçu live dans la fiche des apps publiées');
+
+  const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.dev-editor-wrap', '.dev-gutter', '.dev-highlight', '.dev-code', '.tok-kw', '.dev-lint', '.dev-preview', '.dev-console', '.st-shot-live', '.st-live-badge']) {
+    assert.ok(fs.includes(cls), `classe ${cls} présente`);
+  }
 });

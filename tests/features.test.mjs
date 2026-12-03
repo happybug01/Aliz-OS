@@ -907,3 +907,64 @@ test('publisher + storeMeta : une app publiée a des métadonnées « Nouveau »
   store.saveStoreState(root, st, catalog);
   assert.ok(store.visibleApps(root, catalog).some((a) => a.id === app.id));
 });
+
+// ---- v1.9.0 : Studio Dev « vraiment bien » (éditeur, aperçu, paquets, changelog) ----
+test('publisher v2 : lint, coloration, srcdoc sécurisé', () => {
+  const bad = publisher.lintAppSource('eval("x") // ligne 1\nexport function mount(){} // ok\nlocalStorage.setItem(1,2)');
+  assert.equal(bad.error, null);
+  assert.ok(bad.warnings.some((w) => w.line === 1 && /eval/.test(w.msg)), 'warning eval ligne 1');
+  assert.ok(bad.warnings.some((w) => w.line === 3 && /localStorage/.test(w.msg)), 'warning localStorage ligne 3');
+  assert.ok(publisher.lintAppSource('rien ici').error, 'erreur bloquante si pas de mount');
+  const h = publisher.highlightJS('const a = "<b>"; // c\nfunction f(){ return 42 }');
+  assert.ok(h.includes('&lt;b&gt;'), 'HTML échappé');
+  assert.ok(/tok-kw">const</.test(h) && /tok-str/.test(h) && /tok-com/.test(h) && /tok-num">42</.test(h) && /tok-fn">f</.test(h), 'tokens colorés');
+  const evil = 'export function mount(){} // </script><script>alert(1)</script>';
+  const sd = publisher.buildPreviewSrcdoc(evil);
+  assert.ok(!sd.includes('</script><script>'), 'pas d’injection </script> dans le srcdoc');
+  assert.ok(sd.includes('pv-ready') && sd.includes('pv-err') && sd.includes('pv-log'), 'srcdoc remonte logs/erreurs/ready');
+  assert.ok(sd.includes('sandbox') === false, 'le sandbox est posé par l’iframe, pas le srcdoc');
+});
+
+test('publisher v2 : changelog persisté, bumpDownload, export/import .alizapp.json', () => {
+  const root = createRoot();
+  const code = 'export function mount(body, winCtx) { body.textContent = "ok"; }';
+  const app = publisher.publishApp(root, { name: 'Mon App', publisher: 'Invité', code, changelogNote: 'Publication initiale' });
+  assert.equal(app.changelog.length, 1);
+  assert.equal(app.changelog[0].version, '1.0.0');
+  assert.equal(app.changelog[0].note, 'Publication initiale');
+
+  // update avec nouvelle version + note -> entrée ajoutée
+  const upd = publisher.updatePublishedApp(root, app.id, { version: '1.1.0', code: code + '\n// v2', changelogNote: 'Ajout d’un mode sombre' });
+  assert.equal(upd.version, '1.1.0');
+  assert.equal(upd.changelog.length, 2);
+  assert.equal(upd.changelog[1].note, 'Ajout d’un mode sombre');
+  // metaFor reflète le changelog
+  const meta = storeMeta.metaFor(app.id, publisher.allApps(root, APPS2));
+  assert.equal(meta.changelog.length, 2);
+  assert.ok(meta.changelog[1].includes('1.1.0'));
+
+  // téléchargements
+  assert.equal(publisher.bumpDownload(root, app.id), 1);
+  assert.equal(publisher.bumpDownload(root, app.id), 2);
+  assert.equal(publisher.findPublished(root, app.id).downloads, 2);
+
+  // export -> import dans un autre VFS (autre machine)
+  const pkg = publisher.exportApp(root, app.id);
+  assert.equal(pkg.format, 'alizapp');
+  assert.equal(pkg.code, code + '\n// v2');
+  const root2 = createRoot();
+  const imp = publisher.importAppPackage(root2, JSON.stringify(pkg), 'Zoé');
+  assert.ok(imp.id !== app.id, 'nouvel id à l’import');
+  assert.equal(imp.name, 'Mon App');
+  assert.equal(imp.publisher, 'Zoé');
+  assert.equal(imp.code, pkg.code);
+  assert.equal(imp.changelog.length, 2, 'historique conservé à l’import');
+  assert.equal(publisher.loadPublished(root2).apps.length, 1);
+  // importer 2x -> « (copie) »
+  const imp2 = publisher.importAppPackage(root2, JSON.stringify(pkg), 'Zoé');
+  assert.ok(imp2.name.includes('(copie)'));
+  // erreurs
+  assert.throws(() => publisher.importAppPackage(root2, 'pas du json'), /JSON/);
+  assert.throws(() => publisher.importAppPackage(root2, JSON.stringify({ format: 'zip' })), /alizapp/);
+  assert.throws(() => publisher.importAppPackage(root2, JSON.stringify({ format: 'alizapp', name: 'x', code: 'rien' })), /invalide/);
+});

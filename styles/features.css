@@ -428,3 +428,46 @@ textarea.fx-input { resize: vertical; line-height: 1.45; }
 .fe-btn.danger { color: #ff8fa3; }
 .st-pub { color: var(--accent); font-weight: 600; }
 .st-dev { white-space: nowrap; }
+
+/* ---- Studio Dev v2 (v1.9.0) : éditeur + aperçu live + console ---- */
+.dev-main { flex: 1; display: flex; gap: 12px; min-height: 0; overflow: hidden; padding: 10px 14px; }
+.dev-main .dev-col { flex: 1.25; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.dev-main.with-preview .dev-col { flex: 1; }
+.dev-preview-pane { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 8px; min-height: 0; }
+.dev-preview { flex: 1; min-height: 220px; border: 1px solid var(--border); border-radius: 10px; background: #0b0e1a; }
+.dev-console-title { font-size: 12px; color: var(--text-dim); display: flex; align-items: center; gap: 8px; }
+.dev-console { height: 110px; overflow: auto; font-family: var(--mono); font-size: 11.5px; background: rgba(0,0,0,.3); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.pv-line { white-space: pre-wrap; word-break: break-word; }
+.pv-warn { color: #fbbf24; }
+.pv-error { color: #ff8fa3; }
+.dev-editor-wrap { display: flex; border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.25); }
+.dev-gutter { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; text-align: right; padding: 10px 8px; color: var(--text-dim); background: rgba(255,255,255,.03); border-right: 1px solid var(--border); overflow: hidden; user-select: none; min-width: 38px; white-space: pre; }
+.dev-editor-scroll { position: relative; flex: 1; min-width: 0; }
+.dev-highlight, .dev-code { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; tab-size: 2; padding: 10px 12px; margin: 0; white-space: pre; }
+.dev-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--text); }
+.dev-highlight code { font: inherit; }
+.dev-code { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 300px; overflow: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); border: none; outline: none; }
+.dev-code::selection { background: rgba(124,108,255,.35); color: transparent; }
+.tok-kw { color: #c792ea; }
+.tok-str { color: #a5e075; }
+.tok-com { color: #5c6773; font-style: italic; }
+.tok-num { color: #f78c6c; }
+.tok-fn { color: #82aaff; }
+.dev-lint { font-size: 12px; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
+.dev-lint-ok { color: #4ade80; background: rgba(74,222,128,.08); border: 1px solid rgba(74,222,128,.25); }
+.dev-lint-warn { color: #fbbf24; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3); }
+.dev-lint-err { color: #ff8fa3; background: rgba(255,77,109,.12); border: 1px solid rgba(255,77,109,.4); }
+.dev-api { font-size: 12px; color: var(--text-dim); background: rgba(124,108,255,.06); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.dev-api summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.dev-api ul { margin: 8px 0 4px; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.dev-api code, .dev-hint code, .dev-field code { font-family: var(--mono); font-size: 11px; background: rgba(255,255,255,.07); border-radius: 4px; padding: 1px 5px; }
+.dev-tpl { max-width: 170px; }
+/* aperçu live dans la fiche Store des apps publiées */
+.st-shot-live { display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: relative; }
+.st-shot-frame { width: 100%; height: 170px; border: 1px solid var(--border); border-radius: 8px; background: #0b0e1a; }
+.st-live-badge { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 700; color: #4ade80; background: rgba(74,222,128,.15); border: 1px solid rgba(74,222,128,.4); border-radius: 6px; padding: 2px 6px; }
+@media (max-width: 900px) {
+  .dev-main { flex-direction: column; overflow: auto; }
+  .dev-preview-pane { min-width: 0; }
+  .dev-preview { min-height: 260px; }
+}

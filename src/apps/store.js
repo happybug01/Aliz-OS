@@ -1,5 +1,5 @@
 import { APPS } from '../core/apps.js';
-import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, COMMUNITY_CATEGORY } from '../core/publisher.js';
+import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, bumpDownload, buildPreviewSrcdoc, COMMUNITY_CATEGORY } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 
@@ -52,8 +52,12 @@ export function mount(body, winCtx) {
   async function doInstall(id) {
     const def = catalog().find((a) => a.id === id);
     try {
-      if (def && def.published) await resolvePublishedLoader(winCtx.vfs, id);
-      else await import(`../apps/${id}.js`);
+      if (def && def.published) {
+        await resolvePublishedLoader(winCtx.vfs, id);
+        bumpDownload(winCtx.vfs, id); // stat « téléchargements » de la fiche
+      } else {
+        await import(`../apps/${id}.js`);
+      }
       state = recordInstall(install(state, id, catalog()), id, catalog());
       persist();
       winCtx.notify(`« ${def ? def.name : id} » installée ✅ (v${metaFor(id, catalog()).version})`, 'success');
@@ -316,10 +320,25 @@ export function mount(body, winCtx) {
       actions.appendChild(del);
     }
 
-    // aperçu : 3 panneaux stylisés
+    // aperçu : app publiée -> 1 panneau LIVE (iframe sandboxé) + panneaux stylisés ; sinon 3 panneaux
     const shots = wrap.querySelector('.st-shots');
     const tints = ['rgba(124,108,255,.35)', 'rgba(34,211,238,.3)', 'rgba(244,114,182,.3)'];
-    for (let i = 0; i < 3; i++) {
+    let shotCount = 3;
+    if (def.published && def.code) {
+      shotCount = 2;
+      const live = document.createElement('div');
+      live.className = 'st-shot st-shot-live';
+      live.innerHTML = `<span class="st-shot-ic">${def.icon}</span><span class="st-shot-name"></span><span class="st-live-badge">▶ EN DIRECT</span>`;
+      live.querySelector('.st-shot-name').textContent = `${def.name} — aperçu live`;
+      const ifr = document.createElement('iframe');
+      ifr.className = 'st-shot-frame';
+      ifr.setAttribute('sandbox', 'allow-scripts');
+      ifr.title = `Aperçu en direct de ${def.name}`;
+      ifr.srcdoc = buildPreviewSrcdoc(def.code);
+      live.appendChild(ifr);
+      shots.appendChild(live);
+    }
+    for (let i = 0; i < shotCount; i++) {
       const s = document.createElement('div');
       s.className = 'st-shot';
       s.style.background = `linear-gradient(135deg, ${tints[i]}, rgba(11,14,26,.9))`;
