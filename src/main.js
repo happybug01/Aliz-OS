@@ -201,8 +201,17 @@ async function start() {
     const recent = { list: ctx.settings.recentFiles || [] };
     addRecent(recent, path);
     ctx.setSetting('recentFiles', recent.list);
-    if (/\.(txt|md|json|js|mjs|css|html|csv|log|xml|svg)$/i.test(path)) {
-      ctx.openApp('notepad', { file: path, title: path.split('/').pop() });
+    const base = path.split('/').pop();
+    if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|weba)$/i.test(path)) {
+      ctx.openApp('audio', { file: path, title: base });
+    } else if (/\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i.test(path)) {
+      ctx.openApp('images', { file: path, title: base });
+    } else if (/\.md$/i.test(path)) {
+      ctx.openApp('mdeditor', { file: path, title: base });
+    } else if (/\.csv$/i.test(path)) {
+      ctx.openApp('sheet', { file: path, title: base });
+    } else if (/\.(txt|json|js|mjs|css|html|log|xml)$/i.test(path)) {
+      ctx.openApp('notepad', { file: path, title: base });
     } else {
       ctx.openApp('files');
       toasts.notify(`${path} — ouvrez-le depuis l'Explorateur`, 'info', 5000);

@@ -13,6 +13,26 @@ import * as galleryApp from '../apps/gallery.js';
 import * as browserApp from '../apps/browser.js';
 import * as moniteurApp from '../apps/moniteur.js';
 import * as aboutApp from '../apps/about.js';
+import * as todoApp from '../apps/todo.js';
+import * as calendarApp from '../apps/calendar.js';
+import * as contactsApp from '../apps/contacts.js';
+import * as pomodoroApp from '../apps/pomodoro.js';
+import * as mdeditorApp from '../apps/mdeditor.js';
+import * as sheetApp from '../apps/sheet.js';
+import * as unitsApp from '../apps/units.js';
+import * as currencyApp from '../apps/currency.js';
+import * as devtoolsApp from '../apps/devtools.js';
+import * as passgenApp from '../apps/passgen.js';
+import * as vaultApp from '../apps/vault.js';
+import * as weatherApp from '../apps/weather.js';
+import * as newsApp from '../apps/news.js';
+import * as worldclockApp from '../apps/worldclock.js';
+import * as translatorApp from '../apps/translator.js';
+import * as audioApp from '../apps/audio.js';
+import * as imagesApp from '../apps/images.js';
+import * as g2048App from '../apps/g2048.js';
+import * as snakeApp from '../apps/snake.js';
+import * as hangmanApp from '../apps/hangman.js';
 
 const LOADERS = {
   files: filesApp.mount,
@@ -26,7 +46,27 @@ const LOADERS = {
   gallery: galleryApp.mount,
   browser: browserApp.mount,
   moniteur: moniteurApp.mount,
-  about: aboutApp.mount
+  about: aboutApp.mount,
+  todo: todoApp.mount,
+  calendar: calendarApp.mount,
+  contacts: contactsApp.mount,
+  pomodoro: pomodoroApp.mount,
+  mdeditor: mdeditorApp.mount,
+  sheet: sheetApp.mount,
+  units: unitsApp.mount,
+  currency: currencyApp.mount,
+  devtools: devtoolsApp.mount,
+  passgen: passgenApp.mount,
+  vault: vaultApp.mount,
+  weather: weatherApp.mount,
+  news: newsApp.mount,
+  worldclock: worldclockApp.mount,
+  translator: translatorApp.mount,
+  audio: audioApp.mount,
+  images: imagesApp.mount,
+  g2048: g2048App.mount,
+  snake: snakeApp.mount,
+  hangman: hangmanApp.mount
 };
 
 export function mountWindows(ctx, container, hooks = {}) {

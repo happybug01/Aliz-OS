@@ -169,3 +169,409 @@ test('filequery : filtre, tris, compte', () => {
   assert.deepEqual(sortEntries(entries, 'date').filter((e) => e.type === 'file').map((e) => e.name), ['a.txt', 'b.txt', '.cache']);
   assert.deepEqual(countByType(entries), { files: 3, dirs: 1 });
 });
+
+import { createRoot, writeFile, exists, mkdir } from '../src/core/vfs.js';
+import { loadJson, saveJson, removeJson, dataPath, DATA_DIR, walkFiles } from '../src/core/datastore.js';
+import * as todo from '../src/core/todo.js';
+import * as cal from '../src/core/calendar.js';
+import * as contacts from '../src/core/contacts.js';
+import * as pomo from '../src/core/pomodoro.js';
+import * as units from '../src/core/units.js';
+import * as currency from '../src/core/currency.js';
+import * as devtools from '../src/core/devtools.js';
+import * as pw from '../src/core/passwords.js';
+import * as vault from '../src/core/vault.js';
+import * as weather from '../src/core/weather.js';
+import * as news from '../src/core/news.js';
+import * as translator from '../src/core/translator.js';
+import * as sheet from '../src/core/sheet.js';
+import * as g2048 from '../src/core/g2048.js';
+import * as snake from '../src/core/snake.js';
+import * as hangman from '../src/core/hangman.js';
+import * as audio from '../src/core/audio.js';
+import * as images from '../src/core/images.js';
+
+test('datastore : sauvegarde/chargement JSON dans le VFS, repli, walkFiles', () => {
+  const root = createRoot();
+  assert.deepEqual(loadJson(root, 'todo', { items: [] }), { items: [] });
+  saveJson(root, 'todo', { items: [{ id: 'a', text: 'x', done: false }] });
+  assert.ok(exists(root, dataPath('todo')));
+  assert.equal(loadJson(root, 'todo', null).items[0].text, 'x');
+  writeFile(root, dataPath('bad'), '{oops');
+  assert.deepEqual(loadJson(root, 'bad', 'fallback'), 'fallback');
+  removeJson(root, 'todo');
+  assert.ok(!exists(root, dataPath('todo')));
+  assert.equal(dataPath('Mon App!'), `${DATA_DIR}/Mon_App_.json`);
+  mkdir(root, '/Documents', { recursive: true });
+  writeFile(root, '/Documents/a.txt', 'hello');
+  mkdir(root, '/Images', { recursive: true });
+  writeFile(root, '/Images/p.png', 'data:image/png;base64,x');
+  const all = walkFiles(root);
+  assert.ok(all.some((f) => f.path === '/Documents/a.txt'));
+  assert.ok(all.some((f) => f.path === '/Images/p.png'));
+});
+
+test('todo : CRUD, dédoublonnage, compteurs', () => {
+  let s = { items: [] };
+  const r1 = todo.addTodo(s, '  Acheter du pain  ', 1000);
+  s = r1.store;
+  assert.equal(s.items[0].text, 'Acheter du pain');
+  assert.throws(() => todo.addTodo(s, '   '), /vide/i);
+  s = todo.addTodo(s, 'Deuxi', 2000).store;
+  s = todo.toggleTodo(s, s.items[1].id);
+  assert.deepEqual(todo.counts(s), { total: 2, done: 1, active: 1 });
+  s = todo.removeTodo(s, s.items[1].id);
+  assert.equal(todo.counts(s).total, 1);
+  s = todo.toggleTodo(s, s.items[0].id);
+  s = todo.clearDone(s);
+  assert.equal(todo.counts(s).total, 0);
+  const dirty = todo.sanitizeTodos({ items: [{ id: 'a', text: 'ok' }, { id: 'a', text: 'doublon' }, { text: 'sans id' }, 'x', { id: 'b', text: 'ok2', done: 1 }] });
+  assert.equal(dirty.items.length, 2);
+  assert.equal(dirty.items[1].done, true);
+});
+
+test('calendrier : grille du mois, ISO, événements', () => {
+  const g = cal.monthGrid(2026, 11);
+  assert.equal(g.length, 6);
+  assert.equal(g[0].length, 7);
+  assert.equal(g[0][0].iso, '2026-11-30', 'semaine commençant lundi 30 nov');
+  assert.equal(g[0][1].iso, '2026-12-01', '1er décembre = mardi');
+  assert.ok(g[0][1].inMonth && !g[0][0].inMonth);
+  assert.equal(cal.toISODate(new Date(2026, 0, 5)), '2026-01-05');
+  assert.equal(cal.isISODate('2026-02-29'), false);
+  assert.equal(cal.isISODate('2028-02-29'), true);
+  let ev = {};
+  ev = cal.addEvent(ev, '2026-12-01', 'Noël soon');
+  ev = cal.addEvent(ev, '2026-12-01', '  espaces  ');
+  assert.deepEqual(cal.eventsOn(ev, '2026-12-01'), ['Noël soon', 'espaces']);
+  ev = cal.removeEvent(ev, '2026-12-01', 0);
+  assert.deepEqual(cal.eventsOn(ev, '2026-12-01'), ['espaces']);
+  assert.throws(() => cal.addEvent(ev, 'pas-une-date', 'x'));
+  assert.deepEqual(cal.sanitizeEvents({ '2026-12-01': ['a', 5, ''], bad: ['x'] }), { '2026-12-01': ['a', '5'] });
+  assert.deepEqual(cal.eventDays(ev), ['2026-12-01']);
+});
+
+test('contacts : sanitize, recherche, tri, upsert/remove, initiales', () => {
+  let list = [];
+  list = contacts.upsertContact(list, { id: '', name: '  Alice Martin ', phone: '0601', email: 'alice@example.com', note: 'VIP' }, 1000);
+  assert.equal(list.length, 1);
+  assert.ok(list[0].id.startsWith('c'));
+  assert.throws(() => contacts.upsertContact(list, { name: 'X', email: 'pas-un-email' }));
+  assert.throws(() => contacts.upsertContact(list, { name: '' }));
+  list = contacts.upsertContact(list, { id: list[0].id, name: 'Alice Martin', phone: '0602', email: '', note: '' });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].phone, '0602');
+  list = contacts.upsertContact(list, { id: 'b', name: 'Bob', phone: '', email: '', note: 'ami' });
+  assert.equal(contacts.searchContacts(list, 'VIP').length, 0, 'note mise à jour');
+  assert.equal(contacts.searchContacts(list, 'bob').length, 1);
+  assert.equal(contacts.searchContacts(list, '').length, 2);
+  assert.equal(contacts.sortContacts(list)[0].name, 'Alice Martin');
+  assert.equal(contacts.removeContact(list, list[0].id).length, 1);
+  assert.equal(contacts.initials('jean dupont'), 'JD');
+  assert.equal(contacts.initials(''), '?');
+});
+
+test('pomodoro : cycle complet work→short→long→work, pause, reset, horloge', () => {
+  let s = pomo.createSession({ work: 25, short: 5, long: 15, cycles: 2 });
+  assert.equal(s.remaining, 25 * 60);
+  assert.equal(pomo.formatClock(754), '12:34');
+  pomo.start(s, 1000);
+  assert.equal(s.running, true);
+  let r = pomo.tick(s, 1000 + 10 * 1000);
+  assert.equal(r.event, null);
+  assert.equal(pomo.remaining(s, 1000 + 10 * 1000), 25 * 60 - 10);
+  r = pomo.tick(s, 1000 + 25 * 60 * 1000);
+  assert.equal(r.event, 'work-done');
+  assert.equal(s.phase, 'short');
+  assert.equal(s.completed, 1);
+  r = pomo.tick(s, 1000 + (25 * 60 + 5 * 60) * 1000);
+  assert.equal(r.event, 'break-done');
+  assert.equal(s.phase, 'work');
+  assert.equal(s.cycle, 2, 'cycle incrémenté après la pause courte');
+  pomo.tick(s, 1000 + (25 * 60 + 5 * 60 + 25 * 60) * 1000);
+  assert.equal(s.phase, 'long', 'dernier cycle → long break');
+  pomo.tick(s, 1000 + (25 * 60 + 5 * 60 + 25 * 60 + 15 * 60) * 1000);
+  assert.equal(s.phase, 'work');
+  assert.equal(s.cycle, 1, 'cycle remis à 1 après la long break');
+  pomo.pause(s, Date.now());
+  assert.equal(s.running, false);
+  pomo.reset(s);
+  assert.equal(s.phase, 'work');
+  assert.equal(pomo.progress(s, Date.now()), 0);
+  const s2 = pomo.sanitizeSession({ work: 9999, cycles: -3, phase: 'x' });
+  assert.equal(s2.work, 120);
+  assert.equal(s2.cycles, 1);
+  assert.equal(s2.phase, 'work');
+});
+
+test('units : conversions linéaires, température, erreurs, formatage', () => {
+  assert.equal(units.convert(1, 'km', 'm', 'longueur'), 1000);
+  assert.equal(units.convert(1000, 'mm', 'm', 'longueur'), 1);
+  assert.ok(Math.abs(units.convert(1, 'kg', 'g', 'masse') - 1000) < 1e-9);
+  assert.ok(Math.abs(units.convert(1, 'Go', 'Mo', 'donnees') - 1024) < 1e-9);
+  assert.ok(Math.abs(units.convert(0, 'C', 'F', 'temperature') - 32) < 1e-9);
+  assert.ok(Math.abs(units.convert(100, 'C', 'F', 'temperature') - 212) < 1e-9);
+  assert.ok(Math.abs(units.convert(273.15, 'K', 'C', 'temperature')) < 1e-9);
+  assert.ok(Math.abs(units.convert(36, 'kmh', 'ms', 'vitesse') - 10) < 1e-9);
+  assert.throws(() => units.convert('abc', 'm', 'km', 'longueur'));
+  assert.throws(() => units.convert(1, 'm', 'km', 'inconnue'));
+  assert.throws(() => units.convert(1, 'm', 'xx', 'longueur'));
+  assert.ok(units.listCategories().some((c) => c.id === 'temperature'));
+  assert.equal(units.formatResult(1.23456789), '1.234568');
+  assert.equal(units.formatResult(1e12), '1.0000e+12');
+});
+
+test('currency : conversion via taux, fallback, formatage', () => {
+  const rates = currency.sanitizeRates({ rates: { EUR: 1, USD: 1.1, MAD: 10.8 }, at: 123 });
+  assert.ok(Math.abs(currency.convert(110, 'USD', 'EUR', rates) - 100) < 1e-9);
+  assert.ok(Math.abs(currency.convert(100, 'EUR', 'MAD', rates) - 1080) < 1e-9);
+  const fb = currency.sanitizeRates(null);
+  assert.equal(fb.rates.EUR, 1);
+  assert.ok(fb.offline);
+  assert.ok(currency.convert(1, 'EUR', 'USD', fb) > 0);
+  assert.throws(() => currency.convert(1, 'EUR', 'XXX', fb));
+  assert.throws(() => currency.convert('abc', 'EUR', 'USD', fb));
+  assert.match(currency.formatMoney(1234.5, 'EUR'), /^1.234,50 EUR$/);
+  assert.ok(currency.CURRENCIES.some((c) => c.code === 'MAD'));
+});
+
+test('devtools : base64 UTF-8, URL, JSON, timestamps, uuid, sha256, diff', async () => {
+  const s = 'Héllo 🌍 & <tag>';
+  assert.equal(devtools.b64Decode(devtools.b64Encode(s)), s);
+  assert.equal(devtools.urlEncode('a b&c='), 'a%20b%26c%3D');
+  assert.equal(devtools.urlDecode('a%20b%26c%3D'), 'a b&c=');
+  assert.throws(() => devtools.urlDecode('%zz'));
+  assert.equal(devtools.jsonFormat('{"a":1,"b":[2,3]}'), '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}');
+  assert.throws(() => devtools.jsonFormat('{bad'));
+  assert.equal(devtools.tsToDate(0), '1970-01-01T00:00:00.000Z');
+  assert.equal(devtools.dateToTs('1970-01-01T00:00:00.000Z'), 0);
+  assert.throws(() => devtools.dateToTs('nimp'));
+  assert.match(devtools.uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  const h = await devtools.sha256Hex('abc');
+  assert.equal(h, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const d = devtools.diffLines('a\nb\nc', 'a\nx\nc');
+  assert.deepEqual(d.map((l) => l.type), ['same', 'del', 'add', 'same']);
+  assert.equal(d[1].text, 'b');
+  assert.equal(d[2].text, 'x');
+});
+
+test('passwords : génération déterministe, garantie de jeux, entropie, force', () => {
+  let i = 0;
+  const seq = [0.1, 0.5, 0.9, 0.2, 0.7, 0.3, 0.8, 0.4, 0.6, 0.05, 0.95, 0.15, 0.85, 0.25, 0.75, 0.35, 0.65, 0.45];
+  const rng = () => seq[i++ % seq.length];
+  const p = pw.generatePassword({ length: 12, symbols: true }, rng);
+  assert.equal(p.length, 12);
+  assert.match(p, /[a-z]/);
+  assert.match(p, /[A-Z]/);
+  assert.match(p, /[0-9]/);
+  assert.match(p, /[!@#$%^&*()\-_=+\[\]{};:,.?/~]/);
+  const p2 = pw.generatePassword({ length: 8, upper: false, symbols: false, digits: false });
+  assert.match(p2, /^[a-z]{8}$/);
+  const e = pw.entropyBits({ length: 16 });
+  assert.ok(e > 90, `entropie 16 car. ~${Math.round(e)} bits`);
+  assert.equal(pw.strengthLabel(30), 'Faible');
+  assert.equal(pw.strengthLabel(50), 'Moyen');
+  assert.equal(pw.strengthLabel(75), 'Bon');
+  assert.equal(pw.strengthLabel(100), 'Très fort');
+  assert.equal(pw.sanitizeOptions({}).length, 16);
+});
+
+test('vault : chiffrement AES-GCM roundtrip, mauvais mot de passe, sanitize', async () => {
+  const entries = vault.sanitizeEntries([{ id: '1', title: 'GitHub', user: 'moi', pass: 'secret', url: 'https://github.com', note: '' }, { id: '1', title: 'doublon' }, { title: 'sans id' }]);
+  assert.equal(entries.length, 1);
+  const env = await vault.encryptJson('mon-master-password', { items: entries });
+  assert.ok(vault.isVaultEnvelope(env));
+  assert.equal(env.alg, 'AES-256-GCM');
+  const back = await vault.decryptJson('mon-master-password', env);
+  assert.equal(back.items[0].pass, 'secret');
+  await assert.rejects(() => vault.decryptJson('mauvais', env));
+  assert.ok(!vault.isVaultEnvelope({ v: 1 }));
+  assert.ok(vault.nextEntryId().startsWith('e'));
+});
+
+test('weather : WMO, géocodage, prévisions, urls', () => {
+  assert.deepEqual(weather.wmoInfo(0), ['☀️', 'Ciel dégagé']);
+  assert.equal(weather.wmoInfo(999)[1], 'Conditions inconnues');
+  const geo = weather.parseGeocode({ results: [{ name: 'Paris', country: 'France', admin1: 'IDF', latitude: 48.85, longitude: 2.35 }, { name: 'X', latitude: 'bad' }] });
+  assert.equal(geo.length, 1);
+  assert.equal(geo[0].label, 'Paris, IDF, France');
+  const f = weather.parseForecast({
+    current: { temperature_2m: 12.5, weathercode: 3, wind_speed_10m: 14, relative_humidity_2m: 70, time: '2026-12-01T12:00' },
+    daily: { time: ['2026-12-01', '2026-12-02'], temperature_2m_max: [15, 16], temperature_2m_min: [5, 6], weathercode: [3, 61], precipitation_probability_max: [10, 80] }
+  });
+  assert.equal(f.current.temp, 12.5);
+  assert.equal(f.daily[1].code, 61);
+  assert.equal(f.daily[1].precip, 80);
+  assert.equal(weather.parseForecast({}), null);
+  assert.ok(weather.geocodeUrl('Paris 11').includes('name=Paris%2011'));
+  assert.ok(weather.forecastUrl(48.85, 2.35).includes('latitude=48.85'));
+  assert.equal(weather.sanitizeCityName('  New   York '), 'New York');
+});
+
+test('news : parsing RSS (CDATA, entités, dedupe), flux jina', () => {
+  const xml = `<?xml version="1.0"?><rss><channel><title>t</title>
+  <item><title><![CDATA[Article <b>1</b>]]></title><link>https://exemple.com/a1</link><pubDate>Mon, 01 Dec 2026 10:00:00 GMT</pubDate><description><![CDATA[Desc &amp; suite]]></description></item>
+  <item><title>Article 2</title><link>https://exemple.com/a2</link><description>plain</description></item>
+  <item><title>Doublon</title><link>https://exemple.com/a1</link></item>
+  <item><title>Pas de lien</title></item>
+  </channel></rss>`;
+  const items = news.parseRssItems(xml);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, 'Article 1');
+  assert.equal(items[0].desc, 'Desc & suite');
+  assert.equal(items[1].link, 'https://exemple.com/a2');
+  assert.ok(news.FEEDS.length >= 5);
+  assert.ok(news.FEEDS.every((f) => /^https:\/\//.test(f.url)));
+  const j = news.parseJinaFeed('[Article Jina](https://site.fr/news/1)\nPetit résumé…\n[nav](https://r.jina.ai/x)');
+  assert.equal(j.length, 1);
+  assert.equal(j[0].link, 'https://site.fr/news/1');
+  assert.match(j[0].desc, /Petit résumé/);
+  assert.ok(news.rssViaReader('https://x.fr/rss').startsWith('https://r.jina.ai/'));
+});
+
+test('translator : urls MyMemory, paires de langues, parsing', () => {
+  assert.ok(translator.buildUrl('bonjour', 'fr', 'en').includes('langpair=fr%7Cen'));
+  assert.ok(translator.buildUrl('hello', 'auto', 'fr').includes('langpair=auto%7Cfr'));
+  assert.throws(() => translator.buildUrl('x', 'xx', 'en'));
+  const r = translator.parseMyMemory({ responseStatus: 200, responseData: { translatedText: 'hello', detectedLanguage: { language: 'fr' } } });
+  assert.equal(r.text, 'hello');
+  assert.equal(r.detected, 'fr');
+  assert.throws(() => translator.parseMyMemory({ responseStatus: 429, responseData: {} }));
+  assert.throws(() => translator.parseMyMemory({ responseStatus: 200, responseData: { translatedText: '' } }));
+  assert.equal(translator.langLabel('fr'), 'Français');
+  assert.ok(translator.isValidLang('auto'));
+});
+
+test('sheet : refs, formules (SUM/plage/AVG/MIN/MAX/COUNT/arithmétique), cycles, CSV', () => {
+  assert.equal(sheet.colName(1), 'A');
+  assert.equal(sheet.colName(26), 'Z');
+  assert.equal(sheet.colName(27), 'AA');
+  assert.deepEqual(sheet.refToRC('B12'), { c: 2, r: 12 });
+  assert.equal(sheet.rcToRef(12, 2), 'B12');
+  assert.equal(sheet.refToRC('!!'), null);
+  const g = sheet.createGrid(10, 5);
+  sheet.setCell(g, 'A1', '10');
+  sheet.setCell(g, 'A2', '20');
+  sheet.setCell(g, 'A3', '30');
+  sheet.setCell(g, 'B1', '=SUM(A1:A3)');
+  assert.equal(sheet.getValue(g, 'B1'), 60);
+  sheet.setCell(g, 'B2', '=AVERAGE(A1:A3)');
+  assert.equal(sheet.getValue(g, 'B2'), 20);
+  sheet.setCell(g, 'B3', '=MAX(A1:A3)');
+  assert.equal(sheet.getValue(g, 'B3'), 30);
+  sheet.setCell(g, 'C2', '=A1*2+3');
+  assert.equal(sheet.getValue(g, 'C2'), 23, 'arithmétique avec refs');
+  sheet.setCell(g, 'B4', '=COUNT(A1:A3)');
+  assert.equal(sheet.getValue(g, 'B4'), 3);
+  sheet.setCell(g, 'B5', '=MIN(A1:A3)');
+  assert.equal(sheet.getValue(g, 'B5'), 10);
+  sheet.setCell(g, 'C1', '=B1+A1');
+  assert.equal(sheet.getValue(g, 'C1'), 70);
+  assert.equal(sheet.getValue(g, 'ZZ99'), '');
+  sheet.setCell(g, 'D1', '=D1+1');
+  assert.throws(() => sheet.getValue(g, 'D1'), /circulaire/i);
+  sheet.setCell(g, 'D2', '=FOO(A1)');
+  assert.throws(() => sheet.getValue(g, 'D2'), /inconnue/i);
+  sheet.setCell(g, 'D3', '=1+alert(1)');
+  assert.throws(() => sheet.getValue(g, 'D3'), /invalide/i);
+  const csv = sheet.toCsv(g);
+  assert.ok(csv.includes('10'));
+  const g2 = sheet.parseCsv('a,b\n"x,y",2\n1,"he said ""hi"""');
+  assert.equal(sheet.getRaw(g2, 'A1'), 'a');
+  assert.equal(sheet.getRaw(g2, 'A2'), 'x,y');
+  assert.equal(sheet.getRaw(g2, 'B2'), '2');
+  assert.equal(sheet.getRaw(g2, 'A3'), '1');
+  assert.equal(sheet.getRaw(g2, 'B3'), 'he said "hi"');
+  assert.throws(() => sheet.setCell(g, 'A999', 'x'), /invalide/i);
+});
+
+test('2048 : coups, fusion, score, game over, victoire', () => {
+  let seed = 42;
+  const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const s = g2048.newGame(4, rng);
+  assert.equal(s.grid.flat().filter((v) => v !== 0).length, 2);
+  const r = g2048.move(s, 'left', rng);
+  assert.equal(typeof r.moved, 'boolean');
+  assert.ok(r.gained >= 0);
+  const g = { size: 4, grid: [[2, 2, 0, 0], [0, 0, 0, 0], [4, 4, 4, 4], [2, 0, 2, 0]], score: 0, won: false, over: false };
+  const r2 = g2048.move(g, 'left', () => 0.99);
+  assert.equal(r2.gained, 4 + 16 + 4);
+  assert.deepEqual(g.grid[0], [4, 0, 0, 0]);
+  assert.deepEqual(g.grid[2], [8, 8, 0, 0]);
+  assert.equal(g.score, r2.gained);
+  const full = { size: 2, grid: [[2, 4], [4, 2]], score: 0, won: false, over: false };
+  assert.equal(g2048.canMove(full), false);
+  const r3 = g2048.move(full, 'left', () => 0.5);
+  assert.equal(r3.state.over, true);
+  const w = { size: 2, grid: [[1024, 1024], [0, 0]], score: 0, won: false, over: false };
+  g2048.move(w, 'left', () => 0.99);
+  assert.equal(w.won, true);
+  assert.throws(() => g2048.move(s, 'diagonal'), /direction/i);
+});
+
+test('snake : pas, croissance, mort mur, nourriture jamais sur le serpent', () => {
+  let seed = 7;
+  const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const s = snake.newGame(8, 8, rng);
+  assert.equal(s.snake.length, 3);
+  assert.ok(s.food && !s.snake.some((p) => p.x === s.food.x && p.y === s.food.y));
+  snake.setDir(s, -1, 0);
+  assert.deepEqual(s.pendingDir, { x: 1, y: 0 }, 'direction inverse ignorée');
+  snake.setDir(s, 0, 1);
+  snake.step(s, rng);
+  assert.equal(s.snake[0].y, 5);
+  assert.equal(s.alive, true);
+  const s2 = snake.newGame(4, 4, rng);
+  s2.snake = [{ x: 3, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 1 }];
+  s2.dir = { x: 1, y: 0 };
+  s2.pendingDir = { x: 1, y: 0 };
+  snake.step(s2, rng);
+  assert.equal(s2.alive, false, 'mur → mort');
+  const s3 = snake.newGame(6, 6, () => 0);
+  s3.snake = [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+  s3.dir = { x: 1, y: 0 };
+  s3.pendingDir = { x: 1, y: 0 };
+  s3.food = { x: 3, y: 2 };
+  snake.step(s3, () => 0.5);
+  assert.equal(s3.snake.length, 4, 'a grandi en mangeant');
+  assert.equal(s3.score, 1);
+  assert.ok(s3.food, 'nouvelle nourriture placée');
+});
+
+test('pendu : normalisation accents, guess, victoire/défaite, masqué', () => {
+  assert.equal(hangman.normalizeLetter('é'), 'E');
+  assert.equal(hangman.normalizeWord('École'), 'ECOLE');
+  const g = hangman.newGame(() => 0);
+  assert.equal(g.word, 'ALIZEOS');
+  let r = hangman.guess(g, 'a');
+  assert.equal(r.correct, true);
+  r = hangman.guess(g, 'a');
+  assert.equal(r.already, true);
+  r = hangman.guess(g, 'q');
+  assert.equal(r.correct, false);
+  assert.equal(g.lives, 5);
+  assert.match(hangman.masked(g), /A/);
+  const g2 = { word: 'AB', found: [], lives: 1, maxLives: 1, status: 'playing' };
+  hangman.guess(g2, 'A');
+  hangman.guess(g2, 'X');
+  assert.equal(g2.status, 'lost');
+  const g3 = { word: 'AB', found: [], lives: 6, maxLives: 6, status: 'playing' };
+  hangman.guess(g3, 'B');
+  hangman.guess(g3, 'A');
+  assert.equal(g3.status, 'won');
+  assert.ok(hangman.WORDS.length >= 30);
+});
+
+test('audio/images : extensions, durée, listes', () => {
+  assert.ok(audio.isAudioPath('/musique/Track.MP3'));
+  assert.ok(!audio.isAudioPath('/doc.txt'));
+  assert.equal(audio.formatDuration(75), '1:15');
+  assert.equal(audio.formatDuration(NaN), '0:00');
+  assert.equal(audio.formatDuration(3599), '59:59');
+  assert.equal(audio.listAudioFiles([{ type: 'file', name: 'a.wav' }, { type: 'dir', name: 'b.mp3' }, { type: 'file', name: 'c.txt' }]).length, 1);
+  assert.ok(images.isImagePath('/Images/photo.JPEG'));
+  assert.ok(!images.isImagePath('/x.mp3'));
+  assert.equal(images.listImageFiles([{ type: 'file', name: 'p.png' }, { type: 'file', name: 'q.txt' }]).length, 1);
+  assert.ok(images.isDataUrlImage('data:image/png;base64,xxx'));
+  assert.ok(!images.isDataUrlImage('data:text/plain,xxx'));
+});
