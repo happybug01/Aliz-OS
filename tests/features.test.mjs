@@ -733,3 +733,83 @@ test('imgresize : fit conservant les proportions, parsing taille', () => {
   assert.deepEqual(imgresize.parseSizeInput('800 X 600'), { w: 800, h: 600 });
   assert.throws(() => imgresize.parseSizeInput('abc'));
 });
+
+import * as storeMeta from '../src/core/storeMeta.js';
+
+test('storeMeta : métadonnées déterministes, avis utilisateur, tri, mises à jour, recommandations', () => {
+  const m1 = storeMeta.metaFor('weather');
+  const m2 = storeMeta.metaFor('weather');
+  assert.deepEqual(m1, m2, 'déterministe');
+  assert.equal(m1.publisher, 'Aliz-OS Labs');
+  assert.ok(m1.rating >= 3.6 && m1.rating <= 5);
+  assert.ok(m1.downloads > 0 && m1.sizeKb > 0);
+  assert.ok(Array.isArray(m1.changelog) && m1.changelog.length >= 2);
+  assert.ok(Array.isArray(m1.reviews) && m1.reviews.length >= 1);
+  assert.ok(m1.reviews.every((r) => r.stars >= 1 && r.stars <= 5 && r.text && r.user));
+  assert.throws(() => storeMeta.metaFor('inconnu'));
+  const mStore = storeMeta.metaFor('store');
+  assert.equal(mStore.rating, 4.9);
+  assert.ok(mStore.longDesc.length > 50);
+
+  // avis utilisateur persistés
+  const root = createRoot();
+  storeMeta.addUserReview(root, 'weather', 5, 'Super app météo !', 'TestUser');
+  storeMeta.addUserReview(root, 'weather', 1, 'Nul', 'TestUser');
+  storeMeta.addUserReview(root, 'bidon', 5, 'x'); // app inconnue -> ignorée
+  const ur = storeMeta.userReviewsFor(root, 'weather');
+  assert.equal(ur.length, 2);
+  assert.equal(ur[0].user, 'TestUser');
+  const eff = storeMeta.effectiveRating(storeMeta.metaFor('weather'), ur);
+  assert.equal(eff.count, storeMeta.metaFor('weather').ratingsCount + 2);
+  assert.ok(eff.rating >= 1 && eff.rating <= 5);
+  const dirty = storeMeta.sanitizeUserReviews({ reviews: [{ appId: 'weather', stars: 99, text: 'x' }, { appId: 'weather', stars: 5 }, { appId: 'weather', stars: 4, text: 'ok', user: 'A' }, { appId: 'weather', stars: 4, text: 'ok', user: 'B' }] });
+  assert.equal(dirty.reviews.length, 1, 'étoiles hors plage et doublons filtrés');
+
+  // tri
+  const cat = APPS.slice(0, 10);
+  const byPop = storeMeta.sortCatalog(cat, 'popular');
+  assert.ok(storeMeta.metaFor(byPop[0].id).downloads >= storeMeta.metaFor(byPop[9].id).downloads);
+  const byRated = storeMeta.sortCatalog(cat, 'rated');
+  assert.ok(storeMeta.metaFor(byRated[0].id).rating >= storeMeta.metaFor(byRated[9].id).rating);
+  const byRecent = storeMeta.sortCatalog(cat, 'recent');
+  assert.ok(storeMeta.metaFor(byRecent[0].id).releasedAt >= storeMeta.metaFor(byRecent[9].id).releasedAt);
+  assert.equal(storeMeta.sortCatalog(cat, 'relevance').length, 10);
+  assert.ok(storeMeta.SORTS.length === 4);
+
+  // versions / mises à jour
+  assert.equal(storeMeta.compareVersions('1.7.0', '1.6.9'), 1);
+  assert.equal(storeMeta.compareVersions('1.6.0', '1.6.0'), 0);
+  assert.equal(storeMeta.compareVersions('1.6.0', '1.7.0'), -1);
+  let st = { installed: ['weather'], versions: { weather: '1.0.0' } };
+  assert.equal(storeMeta.isUpdateAvailable(st, 'weather'), true, '1.5.0 > 1.0.0');
+  st = storeMeta.recordUpdate(st, 'weather');
+  assert.equal(storeMeta.isUpdateAvailable(st, 'weather'), false);
+  st = storeMeta.recordInstall(st, 'colors');
+  assert.equal(st.versions.colors, storeMeta.metaFor('colors').version);
+  assert.equal(storeMeta.isUpdateAvailable(st, 'colors'), false);
+  assert.equal(storeMeta.isUpdateAvailable({ versions: {} }, 'weather'), false);
+
+  // recommandations + étoiles
+  const rel = storeMeta.relatedApps('g2048');
+  assert.ok(rel.length >= 1 && rel.every((a) => a.category === 'Jeux' && a.id !== 'g2048'));
+  assert.equal(storeMeta.starsLabel(4), '★★★★☆');
+  assert.equal(storeMeta.starsLabel(5), '★★★★★');
+});
+
+test('store : état avec versions préservé au sanitize', () => {
+  const st = store.sanitizeStoreState({ installed: ['weather', 'bidon'], versions: { weather: '1.0.0', bidon: '9.9.9', g2048: 'abc' } }, APPS);
+  assert.ok(st.installed.includes('weather') && !st.installed.includes('bidon'));
+  assert.deepEqual(st.versions, { weather: '1.0.0' }, 'versions valides conservées, invalides lâchées');
+  const root = createRoot();
+  store.saveStoreState(root, st, APPS);
+  assert.deepEqual(store.loadStoreState(root, APPS).versions, { weather: '1.0.0' });
+});
+
+test('storeMeta : seedShippedVersions enregistre la version courante des apps installées sans version', () => {
+  const st = { installed: ['weather', 'colors'], versions: { colors: '1.0.0' } };
+  const out = storeMeta.seedShippedVersions(st, APPS);
+  assert.equal(out.versions.weather, storeMeta.metaFor('weather').version, 'version semée pour weather');
+  assert.equal(out.versions.colors, '1.0.0', 'version existante conservée');
+  assert.equal(storeMeta.seedShippedVersions(out, APPS), out, 'idempotent (même référence si rien à changer)');
+  assert.equal(storeMeta.isUpdateAvailable(out, 'weather'), false);
+});

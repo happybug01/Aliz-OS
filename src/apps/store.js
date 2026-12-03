@@ -1,5 +1,6 @@
 import { APPS } from '../core/apps.js';
-import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured, listAvailable } from '../core/store.js';
+import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured } from '../core/store.js';
+import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -9,34 +10,33 @@ export function mount(body, winCtx) {
       <span class="st-logo">🛍️</span>
       <strong class="st-title">Store Aliz-OS</strong>
       <input class="fx-input fx-grow st-search" placeholder="Rechercher une application…" aria-label="Rechercher dans le Store">
+      <select class="fx-input st-sort" aria-label="Trier par"></select>
       <span class="fx-muted st-count"></span>
     </div>
     <div class="fx-toolbar st-cats"></div>
-    <div class="st-body">
-      <div class="st-featured" hidden>
-        <div class="st-section-title">⭐ À la une</div>
-        <div class="st-featured-row"></div>
-      </div>
-      <div class="st-section-title st-section-installed">📦 Installées</div>
-      <div class="st-grid st-installed-grid"></div>
-      <div class="st-section-title st-section-available">⬇ Disponibles dans le Store</div>
-      <div class="st-grid st-available-grid"></div>
-    </div>
+    <div class="st-body"></div>
   `;
   body.appendChild(app);
 
   const searchEl = app.querySelector('.st-search');
+  const sortEl = app.querySelector('.st-sort');
   const countEl = app.querySelector('.st-count');
   const catsEl = app.querySelector('.st-cats');
-  const featWrap = app.querySelector('.st-featured');
-  const featRow = app.querySelector('.st-featured-row');
-  const instGrid = app.querySelector('.st-installed-grid');
-  const availGrid = app.querySelector('.st-available-grid');
-  const secInstalled = app.querySelector('.st-section-installed');
-  const secAvail = app.querySelector('.st-section-available');
+  const bodyEl = app.querySelector('.st-body');
+
+  for (const s of SORTS) {
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = s.label;
+    sortEl.appendChild(o);
+  }
 
   let state = loadStoreState(winCtx.vfs, APPS);
+  const seeded = seedShippedVersions(state, APPS);
+  if (seeded !== state) { state = seeded; saveStoreState(winCtx.vfs, state, APPS); }
   let cat = 'Tous';
+  let sort = 'relevance';
+  let view = null; // appId affiché en détail, ou null
 
   function persist() {
     saveStoreState(winCtx.vfs, state, APPS);
@@ -44,17 +44,13 @@ export function mount(body, winCtx) {
     winCtx.refreshApps?.();
   }
 
-  function refreshLists() {
-    winCtx.refreshApps?.();
-  }
-
   async function doInstall(id) {
     const def = APPS.find((a) => a.id === id);
     try {
-      await import(`../apps/${id}.js`); // précharge le module (cache navigateur + import map)
-      state = install(state, id, APPS);
+      await import(`../apps/${id}.js`);
+      state = recordInstall(install(state, id, APPS), id);
       persist();
-      winCtx.notify(`« ${def.name} » installée ✅`, 'success');
+      winCtx.notify(`« ${def.name} » installée ✅ (v${metaFor(id).version})`, 'success');
       render();
     } catch (err) {
       winCtx.notify(`Installation impossible : ${err.message}`, 'error');
@@ -69,44 +65,69 @@ export function mount(body, winCtx) {
       winCtx.notify(err.message, 'error');
       return;
     }
-    // ferme les fenêtres ouvertes de cette app
     for (const w of [...(winCtx.wm?.windows || [])]) {
       if (w.appId === id) {
         try { winCtx.closeWindow(w.id); } catch { /* déjà fermée */ }
       }
     }
+    const v = { ...state.versions };
+    delete v[id];
+    state = { ...state, versions: v };
     persist();
     winCtx.notify(`« ${def.name} » désinstallée`, 'info');
     render();
   }
 
+  function doUpdate(id) {
+    state = recordUpdate(state, id);
+    persist();
+    winCtx.notify(`« ${APPS.find((a) => a.id === id)?.name} » mise à jour en v${metaFor(id).version} 🔄`, 'success');
+    render();
+  }
+
+  function starsMini(rating) {
+    return `<span class="st-stars-mini" title="${rating}/5">${starsLabel(rating)}</span>`;
+  }
+
   function card(def, installed) {
+    const meta = metaFor(def.id);
+    const upd = installed && isUpdateAvailable(state, def.id);
     const el = document.createElement('div');
     el.className = 'st-card';
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
     el.innerHTML = `
       <div class="st-card-icon">${def.icon}</div>
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
-        <div class="st-card-cat fx-muted"></div>
+        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}</div>
         <div class="st-card-desc fx-muted"></div>
+        <div class="st-card-meta">${starsMini(meta.rating)} <span class="fx-muted">${meta.rating} (${meta.ratingsCount}) · ${meta.downloads.toLocaleString('fr-FR')} dl · ${meta.sizeKb} Ko</span>${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
       </div>
       <div class="st-card-actions"></div>
     `;
     el.querySelector('.st-card-name').textContent = def.name;
-    el.querySelector('.st-card-cat').textContent = def.category || '';
     el.querySelector('.st-card-desc').textContent = def.desc || def.hint || '';
     const actions = el.querySelector('.st-card-actions');
+    const stop = (e) => e.stopPropagation();
     if (installed) {
       const open = document.createElement('button');
       open.className = 'fe-btn st-open';
       open.textContent = '▶ Ouvrir';
-      open.addEventListener('click', () => winCtx.openApp(def.id));
+      open.addEventListener('click', (e) => { stop(e); winCtx.openApp(def.id); });
       actions.appendChild(open);
+      if (upd) {
+        const maj = document.createElement('button');
+        maj.className = 'fe-btn st-update';
+        maj.textContent = `🔄 v${meta.version}`;
+        maj.addEventListener('click', (e) => { stop(e); doUpdate(def.id); });
+        actions.appendChild(maj);
+      }
       if (canUninstall(def.id)) {
         const del = document.createElement('button');
         del.className = 'fe-btn st-uninstall';
         del.textContent = '🗑 Désinstaller';
-        del.addEventListener('click', () => doUninstall(def.id));
+        del.addEventListener('click', (e) => { stop(e); doUninstall(def.id); });
         actions.appendChild(del);
       } else {
         const badge = document.createElement('span');
@@ -118,15 +139,17 @@ export function mount(body, winCtx) {
       const btn = document.createElement('button');
       btn.className = 'fe-btn st-install';
       btn.textContent = '⬇ Installer';
-      btn.addEventListener('click', () => { btn.disabled = true; btn.textContent = '…'; doInstall(def.id); });
+      btn.addEventListener('click', (e) => { stop(e); btn.disabled = true; btn.textContent = '…'; doInstall(def.id); });
       actions.appendChild(btn);
     }
+    el.addEventListener('click', () => { view = def.id; render(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { view = def.id; render(); } });
     return el;
   }
 
-  function render() {
+  function renderList() {
     const q = searchEl.value;
-    const filtered = byCategory(searchCatalog(APPS, q), cat);
+    const filtered = sortCatalog(byCategory(searchCatalog(APPS, q), cat), sort, q);
     const installed = filtered.filter((a) => isInstalled(state, a.id));
     const available = filtered.filter((a) => !isInstalled(state, a.id));
     countEl.textContent = `${installed.length} installée(s) · ${available.length} disponible(s)`;
@@ -140,22 +163,203 @@ export function mount(body, winCtx) {
       catsEl.appendChild(b);
     }
 
+    bodyEl.innerHTML = '';
     const feats = featured(APPS).filter((a) => !q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase()));
-    featWrap.hidden = cat !== 'Tous' || !feats.length;
-    featRow.innerHTML = '';
-    for (const f of feats) featRow.appendChild(card(f, isInstalled(state, f.id)));
+    if (cat === 'Tous' && sort === 'relevance' && feats.length) {
+      const fw = document.createElement('div');
+      fw.className = 'st-featured';
+      fw.innerHTML = '<div class="st-section-title">⭐ À la une</div>';
+      const row = document.createElement('div');
+      row.className = 'st-featured-row';
+      for (const f of feats) row.appendChild(card(f, isInstalled(state, f.id)));
+      fw.appendChild(row);
+      bodyEl.appendChild(fw);
+    }
 
-    secInstalled.textContent = `📦 Installées (${installed.length})`;
-    instGrid.innerHTML = '';
-    for (const a of installed) instGrid.appendChild(card(a, true));
-    if (!installed.length) instGrid.innerHTML = '<div class="fx-empty">Aucune app dans cette catégorie</div>';
+    const secI = document.createElement('div');
+    secI.className = 'st-section-title';
+    secI.textContent = `📦 Installées (${installed.length})`;
+    bodyEl.appendChild(secI);
+    const gridI = document.createElement('div');
+    gridI.className = 'st-grid st-installed-grid';
+    for (const a of installed) gridI.appendChild(card(a, true));
+    if (!installed.length) gridI.innerHTML = '<div class="fx-empty">Aucune app dans cette sélection</div>';
+    bodyEl.appendChild(gridI);
 
-    secAvail.textContent = `⬇ Disponibles dans le Store (${available.length})`;
-    availGrid.innerHTML = '';
-    for (const a of available) availGrid.appendChild(card(a, false));
-    if (!available.length) availGrid.innerHTML = '<div class="fx-empty">Tout est déjà installé 🎉</div>';
+    const secA = document.createElement('div');
+    secA.className = 'st-section-title';
+    secA.textContent = `⬇ Disponibles dans le Store (${available.length})`;
+    bodyEl.appendChild(secA);
+    const gridA = document.createElement('div');
+    gridA.className = 'st-grid st-available-grid';
+    for (const a of available) gridA.appendChild(card(a, false));
+    if (!available.length) gridA.innerHTML = '<div class="fx-empty">Tout est déjà installé 🎉</div>';
+    bodyEl.appendChild(gridA);
   }
 
-  searchEl.addEventListener('input', render);
+  function renderDetail() {
+    const def = APPS.find((a) => a.id === view);
+    if (!def) { view = null; render(); return; }
+    const meta = metaFor(def.id);
+    const installed = isInstalled(state, def.id);
+    const upd = installed && isUpdateAvailable(state, def.id);
+    const uReviews = userReviewsFor(winCtx.vfs, def.id);
+    const eff = effectiveRating(meta, uReviews);
+    const rel = relatedApps(def.id, APPS, 4);
+
+    bodyEl.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'st-detail';
+    wrap.innerHTML = `
+      <div class="fx-toolbar">
+        <button class="fe-btn st-back">‹ Retour</button>
+        <span class="fx-spacer"></span>
+        <span class="fx-muted">${def.category} · ${meta.publisher}</span>
+      </div>
+      <div class="st-detail-head">
+        <div class="st-detail-icon">${def.icon}</div>
+        <div class="fx-grow">
+          <div class="st-detail-name"></div>
+          <div class="st-detail-sub fx-muted"></div>
+          <div class="st-detail-stars">${starsLabel(eff.rating)} <b>${eff.rating}</b> <span class="fx-muted">(${eff.count} avis)</span> · ${meta.downloads.toLocaleString('fr-FR')} téléchargements · ${meta.sizeKb} Ko</div>
+          <div class="st-detail-actions"></div>
+        </div>
+      </div>
+      <p class="st-detail-desc"></p>
+      <div class="st-section-title">🖼 Aperçu</div>
+      <div class="st-shots"></div>
+      <div class="st-section-title">🆕 Nouveautés (v${meta.version} · publiée le ${meta.releasedAt})${upd ? ' <span class="st-maj">mise à jour disponible</span>' : ''}</div>
+      <ul class="st-changelog"></ul>
+      <div class="st-section-title">💬 Avis</div>
+      <div class="st-reviews"></div>
+      <div class="st-review-form">
+        <div class="fx-toolbar">
+          <span class="fx-muted">Votre avis :</span>
+          <span class="st-pick-stars"></span>
+        </div>
+        <textarea class="fx-input st-review-text" rows="2" maxlength="300" placeholder="Écrivez votre avis…"></textarea>
+        <div class="fx-toolbar"><button class="fe-btn st-send-review">Publier l'avis</button><span class="fx-muted st-review-hint"></span></div>
+      </div>
+      <div class="st-section-title">👉 Vous aimerez aussi</div>
+      <div class="st-grid st-related"></div>
+    `;
+    wrap.querySelector('.st-detail-name').textContent = def.name;
+    wrap.querySelector('.st-detail-sub').textContent = `${def.hint}`;
+    wrap.querySelector('.st-detail-desc').textContent = meta.longDesc;
+    wrap.querySelector('.st-back').addEventListener('click', () => { view = null; render(); });
+
+    // actions
+    const actions = wrap.querySelector('.st-detail-actions');
+    if (installed) {
+      const open = document.createElement('button');
+      open.className = 'fe-btn st-open';
+      open.textContent = '▶ Ouvrir';
+      open.addEventListener('click', () => winCtx.openApp(def.id));
+      actions.appendChild(open);
+      if (upd) {
+        const maj = document.createElement('button');
+        maj.className = 'fe-btn st-update';
+        maj.textContent = `🔄 Mettre à jour (v${meta.version})`;
+        maj.addEventListener('click', () => doUpdate(def.id));
+        actions.appendChild(maj);
+      }
+      if (canUninstall(def.id)) {
+        const del = document.createElement('button');
+        del.className = 'fe-btn st-uninstall';
+        del.textContent = '🗑 Désinstaller';
+        del.addEventListener('click', () => doUninstall(def.id));
+        actions.appendChild(del);
+      }
+    } else {
+      const btn = document.createElement('button');
+      btn.className = 'fe-btn st-install';
+      btn.textContent = `⬇ Installer (v${meta.version}, ${meta.sizeKb} Ko)`;
+      btn.addEventListener('click', () => { btn.disabled = true; doInstall(def.id); });
+      actions.appendChild(btn);
+    }
+
+    // aperçu : 3 panneaux stylisés
+    const shots = wrap.querySelector('.st-shots');
+    const tints = ['rgba(124,108,255,.35)', 'rgba(34,211,238,.3)', 'rgba(244,114,182,.3)'];
+    for (let i = 0; i < 3; i++) {
+      const s = document.createElement('div');
+      s.className = 'st-shot';
+      s.style.background = `linear-gradient(135deg, ${tints[i]}, rgba(11,14,26,.9))`;
+      s.innerHTML = `<span class="st-shot-ic">${def.icon}</span><span class="st-shot-name"></span>`;
+      s.querySelector('.st-shot-name').textContent = `${def.name} — écran ${i + 1}`;
+      shots.appendChild(s);
+    }
+
+    // changelog
+    const cl = wrap.querySelector('.st-changelog');
+    for (const c of meta.changelog) {
+      const li = document.createElement('li');
+      li.textContent = c;
+      cl.appendChild(li);
+    }
+
+    // avis
+    const revEl = wrap.querySelector('.st-reviews');
+    const all = [...uReviews, ...meta.reviews];
+    if (!all.length) revEl.innerHTML = '<div class="fx-empty">Soyez le premier à donner votre avis !</div>';
+    for (const r of all) {
+      const d = document.createElement('div');
+      d.className = 'st-review';
+      d.innerHTML = `<div class="st-review-head"><b class="st-review-user"></b><span class="st-stars">${starsLabel(r.stars)}</span><span class="fx-muted st-review-date">${r.date}</span></div><div class="st-review-body"></div>`;
+      d.querySelector('.st-review-user').textContent = r.user;
+      d.querySelector('.st-review-body').textContent = r.text;
+      revEl.appendChild(d);
+    }
+
+    // formulaire d'avis
+    let picked = 5;
+    const pickStars = wrap.querySelector('.st-pick-stars');
+    function renderPick() {
+      pickStars.innerHTML = '';
+      for (let i = 1; i <= 5; i++) {
+        const b = document.createElement('button');
+        b.className = 'st-star-btn' + (i <= picked ? ' on' : '');
+        b.textContent = '★';
+        b.addEventListener('click', () => { picked = i; renderPick(); });
+        pickStars.appendChild(b);
+      }
+    }
+    renderPick();
+    wrap.querySelector('.st-send-review').addEventListener('click', () => {
+      const text = wrap.querySelector('.st-review-form .st-review-text').value.trim();
+      if (!text) { winCtx.notify('Écrivez d\u2019abord un avis', 'error'); return; }
+      addUserReview(winCtx.vfs, def.id, picked, text, winCtx.settings?.userName || 'Moi');
+      winCtx.changed();
+      winCtx.notify('Avis publié ⭐', 'success');
+      render();
+    });
+
+    // recommandations
+    const relEl = wrap.querySelector('.st-related');
+    for (const r of rel) {
+      const m = metaFor(r.id);
+      const mini = document.createElement('div');
+      mini.className = 'st-card st-mini';
+      mini.setAttribute('role', 'button');
+      mini.tabIndex = 0;
+      mini.innerHTML = `<div class="st-card-icon">${r.icon}</div><div class="st-card-main fx-grow"><div class="st-card-name"></div><div class="st-card-meta">${starsMini(m.rating)} <span class="fx-muted">${m.rating}</span></div></div>`;
+      mini.querySelector('.st-card-name').textContent = r.name;
+      const go = () => { view = r.id; render(); };
+      mini.addEventListener('click', go);
+      mini.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      relEl.appendChild(mini);
+    }
+
+    bodyEl.appendChild(wrap);
+  }
+
+  function render() {
+    bodyEl.scrollTop = 0;
+    if (view) renderDetail();
+    else renderList();
+  }
+
+  searchEl.addEventListener('input', () => { view = null; render(); });
+  sortEl.addEventListener('change', () => { sort = sortEl.value; view = null; render(); });
   render();
 }

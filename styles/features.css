@@ -356,3 +356,55 @@ textarea.fx-input { resize: vertical; line-height: 1.45; }
   .st-featured .st-card { min-width: 240px; }
   .st-k { width: 110px; }
 }
+
+/* ===== Store v1.7.0 : page détaillée, avis, tri, badges ===== */
+.st-sort { width: auto; }
+.st-stars-mini { color: #fbbf24; font-size: 11px; letter-spacing: 1px; }
+.st-stars { color: #fbbf24; letter-spacing: 1px; }
+.st-maj {
+  background: rgba(251,191,36,0.15); color: #fbbf24; border: 1px solid rgba(251,191,36,0.5);
+  font-size: 10px; font-weight: 700; border-radius: 7px; padding: 1px 7px; text-transform: uppercase;
+}
+.st-update { border-color: #fbbf24; color: #fbbf24; }
+.st-card { cursor: pointer; }
+.st-card-meta { font-size: 11px; margin-top: 3px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+.st-detail { display: flex; flex-direction: column; gap: 12px; padding-bottom: 10px; }
+.st-detail-head { display: flex; gap: 16px; align-items: center; background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.st-detail-icon {
+  font-size: 52px; width: 84px; height: 84px; border-radius: 20px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--accent), rgba(11,14,26,.9));
+}
+.st-detail-name { font-size: 22px; font-weight: 800; }
+.st-detail-sub { font-size: 12.5px; margin: 2px 0 6px; }
+.st-detail-stars { font-size: 14px; }
+.st-detail-stars b { font-family: var(--mono); }
+.st-detail-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.st-detail-desc { line-height: 1.55; color: var(--text); margin: 0; }
+.st-shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.st-shot {
+  aspect-ratio: 16/10; border-radius: 12px; border: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.st-shot-ic { font-size: 38px; }
+.st-shot-name { font-size: 11px; color: var(--text-dim); }
+.st-changelog { margin: 0; padding-left: 20px; color: var(--text); font-size: 13px; line-height: 1.6; }
+.st-reviews { display: flex; flex-direction: column; gap: 8px; }
+.st-review { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.st-review-head { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.st-review-date { margin-left: auto; font-size: 11px; }
+.st-review-body { font-size: 13px; margin-top: 4px; line-height: 1.45; }
+.st-review-form .st-review-text { width: 100%; resize: vertical; }
+.st-review-form { background: rgba(0,0,0,0.18); border: 1px dashed var(--border-strong); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.st-pick-stars { display: inline-flex; gap: 2px; }
+.st-star-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-dim); padding: 0 2px; }
+.st-star-btn.on { color: #fbbf24; }
+.st-mini { padding: 9px 10px; }
+.st-mini .st-card-icon { font-size: 22px; }
+.st-mini .st-card-name { font-size: 12.5px; }
+
+@media (max-width: 640px) {
+  .st-shots { grid-template-columns: 1fr 1fr; }
+  .st-detail-head { flex-direction: column; align-items: flex-start; }
+}

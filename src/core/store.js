@@ -1,5 +1,6 @@
 import { loadJson, saveJson } from './datastore.js';
 import { APPS } from './apps.js';
+import { sanitizeVersions } from './storeMeta.js';
 
 export const STORE_FILE = 'store';
 
@@ -29,7 +30,7 @@ export function sanitizeStoreState(input, catalog = APPS) {
   for (const id of CORE_APP_IDS) {
     if (ids.includes(id) && !installed.includes(id)) installed.push(id);
   }
-  return { installed: [...new Set(installed)] };
+  return { installed: [...new Set(installed)], versions: sanitizeVersions(input?.versions) };
 }
 
 export function loadStoreState(vfs, catalog = APPS) {

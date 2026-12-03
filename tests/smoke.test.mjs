@@ -252,7 +252,7 @@ test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async
   assert.ok(APPS.some((a) => a.desktop), 'au moins une icône bureau');
 });
 
-test('v1.6.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
+test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
   const { APPS, listApps } = await import('../src/core/apps.js');
   const NEW20 = ['todo', 'calendar', 'contacts', 'pomodoro', 'mdeditor', 'sheet', 'units', 'currency', 'devtools', 'passgen', 'vault', 'weather', 'news', 'worldclock', 'translator', 'audio', 'images', 'g2048', 'snake', 'hangman'];
   assert.equal(APPS.length, 41, '33 préinstallées + 8 dans le Store');
@@ -271,9 +271,9 @@ test('v1.6.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.6.0'), 'cache-bust v1.5.0');
+  assert.ok(idx.includes('v=1.7.0'), 'cache-bust v1.5.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.6.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.7.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
