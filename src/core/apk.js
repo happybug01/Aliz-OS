@@ -8,6 +8,114 @@
 
 import { computeScore, levelFromScore } from './security.js';
 
+// ---------- Compatibilité : niveaux API Android ----------
+// Support long Aliz-OS : de Android 7 (API 24) jusqu'à la dernière version connue.
+export const SUPPORTED_MIN_API = 24; // Android 7.0 Nougat
+export const LATEST_KNOWN_API = 36;  // Android 16
+export const API_LEVELS = {
+  21: 'Android 5.0 Lollipop', 22: 'Android 5.1 Lollipop', 23: 'Android 6.0 Marshmallow',
+  24: 'Android 7.0 Nougat', 25: 'Android 7.1 Nougat', 26: 'Android 8.0 Oreo', 27: 'Android 8.1 Oreo',
+  28: 'Android 9 Pie', 29: 'Android 10', 30: 'Android 11', 31: 'Android 12', 32: 'Android 12L',
+  33: 'Android 13', 34: 'Android 14', 35: 'Android 15', 36: 'Android 16'
+};
+export function apiLabel(level) {
+  if (!Number.isFinite(level) || level < 1) return 'inconnu';
+  if (API_LEVELS[level]) return `${API_LEVELS[level]} (API ${level})`;
+  if (level > LATEST_KNOWN_API) return `Android récent (API ${level}, > ${LATEST_KNOWN_API})`;
+  return `API ${level}`;
+}
+export function compatReport(minSdk, targetSdk) {
+  const min = Number.isFinite(minSdk) ? minSdk : null;
+  const tgt = Number.isFinite(targetSdk) ? targetSdk : null;
+  const supported = min === null ? true : min >= SUPPORTED_MIN_API;
+  return {
+    minSdk: min,
+    targetSdk: tgt,
+    minLabel: min === null ? 'non détecté' : apiLabel(min),
+    targetLabel: tgt === null ? 'non détecté' : apiLabel(tgt),
+    supported,
+    rangeText: `Android 7 (API ${SUPPORTED_MIN_API}) → ${apiLabel(LATEST_KNOWN_API)}`,
+    verdict: !min ? '✅ Compatibilité non déclarée — support Android 7 → dernière version'
+      : supported ? `✅ Supporté : minSdk ${apiLabel(min)} (≥ Android 7) — testé jusqu’à ${apiLabel(LATEST_KNOWN_API)}`
+      : `⚠️ APK très ancien : minSdk ${apiLabel(min)} (< API 24, pré-Android 7) — analysé, mais contenu possiblement obsolète`
+  };
+}
+
+// ---------- mini-lecteur AXML binaire : extrait <uses-sdk minSdkVersion targetSdkVersion> ----------
+function parseStringPool(b, chunkOff) {
+  const headerSize = u16(b, chunkOff + 2);
+  const size = u32(b, chunkOff + 4);
+  const stringCount = u32(b, chunkOff + 8);
+  const flags = u32(b, chunkOff + 16);
+  const stringsStart = u32(b, chunkOff + 20);
+  const isUtf8 = (flags & 0x100) !== 0;
+  const offsetsBase = chunkOff + headerSize;
+  const strings = [];
+  for (let i = 0; i < stringCount; i++) {
+    const off = u32(b, offsetsBase + i * 4);
+    const p = chunkOff + stringsStart + off;
+    if (isUtf8) {
+      let len = b[p];
+      let q = p + 1;
+      if (len & 0x80) { len = ((len & 0x7f) << 8) | b[q]; q++; }
+      // deuxième longueur (octets) — on saute la première (caractères)
+      let bytesLen = b[q];
+      q++;
+      if (bytesLen & 0x80) { bytesLen = ((bytesLen & 0x7f) << 8) | b[q]; q++; }
+      strings.push(new TextDecoder('utf-8').decode(b.subarray(q, q + bytesLen)));
+    } else {
+      let len = u16(b, p);
+      let q = p + 2;
+      if (len & 0x8000) { len = ((len & 0x7fff) << 16) | u16(b, q); q += 2; }
+      let s = '';
+      for (let k = 0; k < len; k++) s += String.fromCharCode(u16(b, q + k * 2));
+      strings.push(s);
+    }
+  }
+  return { strings, end: chunkOff + size };
+}
+
+// Renvoie { minSdk, targetSdk } trouvés dans le <uses-sdk> du manifeste binaire
+export function parseUsesSdk(manifestBytes) {
+  const b = manifestBytes instanceof Uint8Array ? manifestBytes : new Uint8Array(manifestBytes);
+  if (b.length < 8 || u16(b, 0) !== 0x0003) return { minSdk: null, targetSdk: null };
+  let off = 8;
+  let strings = [];
+  // string pool (0x0001) puis éventuellement resource map (0x0180)
+  while (off + 8 <= b.length) {
+    const type = u16(b, off);
+    const size = u32(b, off + 4);
+    if (size < 8 || off + size > b.length) break;
+    if (type === 0x0001) {
+      const sp = parseStringPool(b, off);
+      strings = sp.strings;
+      off = sp.end;
+      continue;
+    }
+    if (type === 0x0102) { // start element
+      const nameIdx = u32(b, off + 20);
+      const attrStart = u16(b, off + 24);
+      const attrSize = u16(b, off + 26) || 16;
+      const attrCount = u16(b, off + 28);
+      const name = strings[nameIdx] || '';
+      if (name === 'uses-sdk') {
+        const out = { minSdk: null, targetSdk: null };
+        for (let i = 0; i < attrCount; i++) {
+          const a = off + 16 + attrStart + i * attrSize;
+          const aName = strings[u32(b, a + 4)] || '';
+          const dataType = b[a + 15];
+          const data = u32(b, a + 16);
+          if (aName === 'minSdkVersion' && (dataType === 0x10 || dataType === 0x11)) out.minSdk = data;
+          if (aName === 'targetSdkVersion' && (dataType === 0x10 || dataType === 0x11)) out.targetSdk = data;
+        }
+        return out;
+      }
+    }
+    off += size;
+  }
+  return { minSdk: null, targetSdk: null };
+}
+
 // ---------- ZIP (lecture seule) ----------
 function u16(b, o) { return b[o] | (b[o + 1] << 8); }
 function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
@@ -140,6 +248,9 @@ export async function parseApk(buf) {
   const pkgCandidates = strings.filter((s) => /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(s) && !/^(android|java|kotlin|javax|com\.android|androidx)\./.test(s));
   const pkg = pkgCandidates.sort((a, b) => b.length - a.length)[0] || null;
   const versions = shortStrings.filter((s) => /^\d+\.\d+(\.\d+)?$/.test(s));
+  // SDK min/cible depuis le <uses-sdk> binaire du manifeste
+  let sdk = { minSdk: null, targetSdk: null };
+  if (manifestEntry) sdk = parseUsesSdk(await extractEntry(buf, manifestEntry));
 
   // app hybride web ? (Cordova/Capacitor)
   const indexEntry = entries.find((e) => /^assets\/(www\/)?index\.html$/.test(e.name));
@@ -154,6 +265,8 @@ export async function parseApk(buf) {
     fileCount: entries.length,
     hasDex,
     webRoot,
+    sdk,
+    compat: compatReport(sdk.minSdk, sdk.targetSdk),
     permAnalysis: analyzePermissions(perms)
   };
 

@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.11.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.12.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.11.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.12.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -421,4 +421,14 @@ test('v1.11.0 : badge « vérifié par Aliz-OS » + import de fichiers .apk/.zip
 
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.sec-verified', '.dev-apk-report']) assert.ok(fs.includes(cls), `classe ${cls} présente`);
+});
+
+test('v1.12.0 : support long — compatibilité déclarée Android 7 (API 24) → dernière version', async () => {
+  const apkSrc = await readFile(join(ROOT, 'src/core/apk.js'), 'utf8');
+  assert.ok(apkSrc.includes('SUPPORTED_MIN_API = 24'), 'Android 7 = API 24 = minimum supporté');
+  assert.ok(apkSrc.includes('export function parseUsesSdk'), 'lecture du <uses-sdk> binaire (AXML)');
+  assert.ok(apkSrc.includes('export function compatReport'), 'rapport de compatibilité');
+  assert.ok(apkSrc.includes("36: 'Android 16'"), 'jusqu’à la dernière version connue');
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(devSrc.includes('Compatibilité'), 'plage affichée dans le rapport d’import APK');
 });

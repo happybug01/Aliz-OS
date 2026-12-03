@@ -421,9 +421,12 @@ export function mount(body, winCtx) {
           return `<div class="dev-scan-finding sev-${risk ? risk.sev : 'low'}">🔑 ${p}${risk ? ' — ' + risk.msg : ''}</div>`;
         }).join('')
       : '<div class="fx-muted">Aucune permission déclarée.</div>';
+    const compat = report.compat || { verdict: '—', minLabel: '—', targetLabel: '—', rangeText: '—' };
     apkReportEl.innerHTML = `
       <div class="dev-scan-head"><b>📦 Analyse de « ${filename} »</b>${typeBadge}</div>
       <div class="fx-muted">paquet : ${report.package || 'inconnu'} · version : ${report.version || '?'} · ${report.fileCount} fichiers${report.hasDex ? ' · classes.dex présent' : ''}</div>
+      <div class="dev-scan-head"><span>🤖 Compatibilité : <b>${compat.rangeText}</b></span>${compat.supported ? '<span class="sec-badge sec-safe">✅ supporté</span>' : '<span class="sec-badge sec-warn">⚠️ très ancien</span>'}</div>
+      <div class="fx-muted">minSdk : ${compat.minLabel} · targetSdk : ${compat.targetLabel} — ${compat.verdict}</div>
       <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(report.permAnalysis.level)}" style="width:${report.permAnalysis.score}%"></div></div>
       <div><b>Permissions (${report.permissions.length}) — score ${report.permAnalysis.score}/100 :</b></div>
       <div class="dev-scan-findings">${permRows}</div>

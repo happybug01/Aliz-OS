@@ -1145,3 +1145,90 @@ test('security+publisher : badge « ✅ vérifié par Aliz-OS » quand l’audit
   assert.equal(security.sanitizeVerified(null), null);
   assert.deepEqual(security.sanitizeVerified({ score: 999, at: '2026-12-03' }), { score: 100, at: '2026-12-03' });
 });
+
+// ---- v1.12.0 : support long — compatibilité Android 7 (API 24) → dernière version ----
+function buildAxmlUsesSdk(minSdk, targetSdk) {
+  const strings = ['uses-sdk', 'minSdkVersion', 'targetSdkVersion'];
+  const count = strings.length;
+  const encStrs = strings.map((s) => {
+    const b = new Uint8Array(2 + s.length * 2 + 2);
+    const dv = new DataView(b.buffer);
+    dv.setUint16(0, s.length, true);
+    for (let i = 0; i < s.length; i++) dv.setUint16(2 + i * 2, s.charCodeAt(i), true);
+    return b;
+  });
+  const headerSize = 28;
+  const poolSize = headerSize + count * 4 + encStrs.reduce((s, b) => s + b.length, 0);
+  const pool = new Uint8Array(poolSize);
+  const pdv = new DataView(pool.buffer);
+  pdv.setUint16(0, 0x0001, true); pdv.setUint16(2, headerSize, true); pdv.setUint32(4, poolSize, true);
+  pdv.setUint32(8, count, true); pdv.setUint32(12, 0, true); pdv.setUint32(16, 0, true);
+  pdv.setUint32(20, headerSize + count * 4, true); pdv.setUint32(24, 0, true);
+  let o = headerSize;
+  
+  // offsets relatifs à stringsStart
+  let rel = 0;
+  encStrs.forEach((b, i) => { pdv.setUint32(headerSize + i * 4, rel, true); rel += b.length; });
+  o = headerSize + count * 4;
+  for (const b of encStrs) { pool.set(b, o); o += b.length; }
+
+  const attrCount = 2;
+  const seSize = 16 + 20 + attrCount * 20; // attribut AXML = 20 octets
+  const se = new Uint8Array(seSize);
+  const sdv = new DataView(se.buffer);
+  sdv.setUint16(0, 0x0102, true); sdv.setUint16(2, 16, true); sdv.setUint32(4, seSize, true);
+  sdv.setUint32(8, 1, true); sdv.setUint32(12, 0xffffffff, true);
+  sdv.setUint32(16, 0xffffffff, true); sdv.setUint32(20, 0, true); // name = "uses-sdk"
+  sdv.setUint16(24, 20, true); sdv.setUint16(26, 20, true); sdv.setUint16(28, attrCount, true);
+  const attrs = [
+    { nameIdx: 1, data: minSdk },
+    { nameIdx: 2, data: targetSdk }
+  ];
+  attrs.forEach((a, i) => {
+    const base = 16 + 20 + i * 20;
+    sdv.setUint32(base + 0, 0xffffffff, true);
+    sdv.setUint32(base + 4, a.nameIdx, true);
+    sdv.setUint32(base + 8, 0xffffffff, true);
+    sdv.setUint16(base + 12, 8, true);
+    se[base + 14] = 0;
+    se[base + 15] = 0x10; // INT_DEC
+    sdv.setUint32(base + 16, a.data, true);
+  });
+
+  const total = 8 + poolSize + seSize;
+  const file = new Uint8Array(total);
+  const fdv = new DataView(file.buffer);
+  fdv.setUint16(0, 0x0003, true); fdv.setUint16(2, 8, true); fdv.setUint32(4, total, true);
+  file.set(pool, 8);
+  file.set(se, 8 + poolSize);
+  return file;
+}
+
+test('apk v1.12.0 : parseUsesSdk (AXML binaire) + compatibilité Android 7 → dernière version', () => {
+  const axml = buildAxmlUsesSdk(24, 35);
+  const sdk = apk.parseUsesSdk(axml);
+  assert.equal(sdk.minSdk, 24, 'minSdkVersion lu dans le binaire');
+  assert.equal(sdk.targetSdk, 35, 'targetSdkVersion lu');
+
+  const axmlOld = buildAxmlUsesSdk(21, 22);
+  const sdkOld = apk.parseUsesSdk(axmlOld);
+  assert.equal(sdkOld.minSdk, 21);
+
+  // pas un AXML -> nulls sans crash
+  assert.deepEqual(apk.parseUsesSdk(new TextEncoder().encode('hello world, pas du binaire')), { minSdk: null, targetSdk: null });
+
+  // table API + rapport de compatibilité
+  assert.equal(apk.apiLabel(24), 'Android 7.0 Nougat (API 24)');
+  assert.equal(apk.apiLabel(35), 'Android 15 (API 35)');
+  assert.ok(/récent/.test(apk.apiLabel(99)));
+  const c1 = apk.compatReport(24, 35);
+  assert.equal(c1.supported, true);
+  assert.ok(/Android 7/.test(c1.verdict) && /Android 16/.test(c1.verdict), 'plage Android 7 → 16 affichée');
+  const c2 = apk.compatReport(21, 22);
+  assert.equal(c2.supported, false, 'pré-Android 7 = non supporté (très ancien)');
+  assert.ok(/très ancien/.test(c2.verdict));
+  const c3 = apk.compatReport(null, null);
+  assert.equal(c3.supported, true, 'sans manifeste SDK -> supporté par défaut');
+  assert.equal(apk.SUPPORTED_MIN_API, 24);
+  assert.ok(apk.LATEST_KNOWN_API >= 35);
+});
