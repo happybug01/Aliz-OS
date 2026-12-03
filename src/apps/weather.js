@@ -95,6 +95,20 @@ export function mount(body, winCtx) {
 
   app.querySelector('.fx-search').addEventListener('click', searchCity);
   cityEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchCity(); });
+
+  async function loadDefault() {
+    const city = sanitizeCityName(cityEl.value) || 'Paris';
+    try {
+      const r = await withTimeout(fetch(geocodeUrl(city)), 8000);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const places = parseGeocode(await r.json());
+      if (places.length) loadWeather(places[0].name, places[0].latitude, places[0].longitude);
+      else bodyEl.innerHTML = '<div class="fx-empty">Ville introuvable</div>';
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="fx-empty">Météo indisponible : ${esc(err.message)}</div>`;
+    }
+  }
+  loadDefault();
   app.querySelector('.fx-geo').addEventListener('click', () => {
     if (!navigator.geolocation) { winCtx.notify('Géolocalisation non disponible', 'error'); return; }
     bodyEl.innerHTML = '<div class="fx-empty">Demande de position…</div>';
@@ -105,5 +119,5 @@ export function mount(body, winCtx) {
     );
   });
 
-  searchCity();
+  // la recherche manuelle reste disponible via le bouton 🔍
 }
