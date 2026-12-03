@@ -3,6 +3,7 @@ import { createSettings, setSetting as applySetting, getWallpaper, resolveTheme,
 import { seedVfs, OS_VERSION } from './core/seed.js';
 import { exportSave, importSave, SaveError } from './core/save.js';
 import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
+import { allApps } from './core/publisher.js';
 import { loadStoreState, isInstalled } from './core/store.js';
 import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
@@ -242,12 +243,14 @@ async function start() {
   };
 
   ctx.openApp = (appId, opts = {}) => {
-    if (!isValidAppId(appId)) {
+    const catalog = allApps(ctx.vfs, APPS);
+    if (!isValidAppId(appId, catalog)) {
       toasts.notify(`Application inconnue : ${appId}`, 'error');
       return null;
     }
-    if (!isInstalled(loadStoreState(ctx.vfs, APPS), appId)) {
-      toasts.notify(`« ${getApp(appId).name} » n'est pas installée — ouvrez le Store 🛍️`, 'info', 6000);
+    if (!isInstalled(loadStoreState(ctx.vfs, catalog), appId)) {
+      const def = catalog.find((a) => a.id === appId);
+      toasts.notify(`« ${def ? def.name : appId} » n'est pas installée — ouvrez le Store 🛍️`, 'info', 6000);
       return null;
     }
     return windows.open(appId, opts);

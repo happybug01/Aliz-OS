@@ -1,4 +1,5 @@
-import { getApp } from '../core/apps.js';
+import { APPS, getApp } from '../core/apps.js';
+import { resolvePublishedLoader, findPublished } from '../core/publisher.js';
 import * as wm from '../core/wm.js';
 import { visibleWindows } from '../core/wm.js';
 import * as filesApp from '../apps/files.js';
@@ -34,6 +35,7 @@ import * as g2048App from '../apps/g2048.js';
 import * as snakeApp from '../apps/snake.js';
 import * as hangmanApp from '../apps/hangman.js';
 import * as storeApp from '../apps/store.js';
+import * as devstudioApp from '../apps/devstudio.js';
 
 const LOADERS = {
   files: filesApp.mount,
@@ -68,15 +70,24 @@ const LOADERS = {
   g2048: g2048App.mount,
   snake: snakeApp.mount,
   hangman: hangmanApp.mount,
-  store: storeApp.mount
+  store: storeApp.mount,
+  devstudio: devstudioApp.mount
 };
 
-// Charge à la demande les apps du Store (non préinstallées)
-async function resolveLoader(appId) {
+// Charge à la demande les apps du Store (non préinstallées) et les apps
+// publiées par l'utilisateur (code JS compilé via Blob URL + import dynamique).
+function lookupApp(vfs, appId) {
+  return APPS.find((a) => a.id === appId) || findPublished(vfs, appId) || null;
+}
+
+async function resolveLoader(appId, vfs) {
   if (LOADERS[appId]) return LOADERS[appId];
-  const mod = await import(`../apps/${appId}.js`);
-  LOADERS[appId] = mod.mount;
-  return mod.mount;
+  if (APPS.some((a) => a.id === appId)) {
+    const mod = await import(`../apps/${appId}.js`);
+    LOADERS[appId] = mod.mount;
+    return mod.mount;
+  }
+  return resolvePublishedLoader(vfs, appId);
 }
 
 export function mountWindows(ctx, container, hooks = {}) {
@@ -128,7 +139,7 @@ export function mountWindows(ctx, container, hooks = {}) {
   }
 
   function buildWindow(win) {
-    const app = getApp(win.appId);
+    const app = lookupApp(ctx.vfs, win.appId) || { id: win.appId, name: win.appId, icon: '🧩', w: 640, h: 480 };
     const el = document.createElement('section');
     el.className = 'window';
     el.dataset.winId = String(win.id);
@@ -191,7 +202,7 @@ export function mountWindows(ctx, container, hooks = {}) {
       close: () => api.close(win.id)
     };
     els.set(win.id, el);
-    resolveLoader(win.appId)
+    resolveLoader(win.appId, ctx.vfs)
       .then((loader) => {
         try {
           const cleanup = loader(body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
@@ -283,7 +294,7 @@ export function mountWindows(ctx, container, hooks = {}) {
     open(appId, opts = {}) {
       ctx.appOpts = ctx.appOpts || {};
       ctx.appOpts[appId] = opts;
-      const app = getApp(appId);
+      const app = lookupApp(ctx.vfs, appId) || getApp(appId);
       const mobile = ctx.deviceMode === 'mobile';
       const { win, reused } = wm.openWindow(
         ctx.wm,

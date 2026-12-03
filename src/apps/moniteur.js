@@ -1,5 +1,6 @@
 import { visibleWindows } from '../core/wm.js';
-import { getApp } from '../core/apps.js';
+import { APPS } from '../core/apps.js';
+import { findPublished } from '../core/publisher.js';
 import { treeSize, countNodes } from '../core/vfs.js';
 import { formatBytes, formatUptime, resolveTheme } from '../core/settings.js';
 import { listTrash } from '../core/trash.js';
@@ -48,7 +49,7 @@ export function mount(body, winCtx) {
     const listEl = q('.mo-winlist');
     listEl.innerHTML = '';
     for (const win of winCtx.wm.windows) {
-      const appDef = getApp(win.appId);
+      const appDef = APPS.find((a) => a.id === win.appId) || findPublished(winCtx.vfs, win.appId) || { icon: '🧩', name: win.appId };
       const row = document.createElement('div');
       row.className = 'mo-win' + (win.id === winCtx.wm.activeId ? ' active' : '');
       row.innerHTML = `<span>${appDef.icon}</span><span class="mo-win-title"></span><span class="mo-win-state">${win.state === 'minimized' ? 'réduite' : win.state === 'maximized' ? 'plein écran' : `${win.w}×${win.h}`}${win.desktop !== winCtx.wm.desktops.current ? ` · bureau ${win.desktop + 1}` : ''}</span>`;

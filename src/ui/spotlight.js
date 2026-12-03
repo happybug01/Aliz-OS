@@ -1,4 +1,5 @@
 import { APPS } from '../core/apps.js';
+import { allApps } from '../core/publisher.js';
 import { visibleApps } from '../core/store.js';
 import { rank } from '../core/search.js';
 import { list, joinPath } from '../core/vfs.js';
@@ -42,7 +43,7 @@ export function mountSpotlight(ctx, container) {
   }
 
   function candidates(q) {
-    const apps = visibleApps(ctx.vfs, APPS).map((a) => ({ id: `app:${a.id}`, title: a.name, hint: a.hint, kind: 'app', appId: a.id, icon: a.icon }));
+    const apps = visibleApps(ctx.vfs, allApps(ctx.vfs, APPS)).map((a) => ({ id: `app:${a.id}`, title: a.name, hint: a.hint, kind: 'app', appId: a.id, icon: a.icon }));
     const files = q.trim().length >= 2 ? collectFiles(q) : [];
     const recent = (ctx.settings.recentFiles || []).slice(0, 5).map((p) => ({ id: `recent:${p}`, title: p.split('/').pop(), hint: `Récent — ${p}`, kind: 'recent', path: p }));
     return [...recent, ...apps, ...files];

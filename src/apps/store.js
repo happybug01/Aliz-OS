@@ -1,4 +1,5 @@
 import { APPS } from '../core/apps.js';
+import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, COMMUNITY_CATEGORY } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 
@@ -11,6 +12,8 @@ export function mount(body, winCtx) {
       <strong class="st-title">Store Aliz-OS</strong>
       <input class="fx-input fx-grow st-search" placeholder="Rechercher une application…" aria-label="Rechercher dans le Store">
       <select class="fx-input st-sort" aria-label="Trier par"></select>
+      <button class="fe-btn st-dev" title="Créer et publier vos propres applications">👨‍💻 Espace dev</button>
+      <button class="fe-btn st-refresh" title="Rafraîchir le catalogue">↻</button>
       <span class="fx-muted st-count"></span>
     </div>
     <div class="fx-toolbar st-cats"></div>
@@ -31,26 +34,29 @@ export function mount(body, winCtx) {
     sortEl.appendChild(o);
   }
 
-  let state = loadStoreState(winCtx.vfs, APPS);
-  const seeded = seedShippedVersions(state, APPS);
-  if (seeded !== state) { state = seeded; saveStoreState(winCtx.vfs, state, APPS); }
+  // Catalogue fusionné : apps officielles + apps publiées par l'utilisateur
+  const catalog = () => allApps(winCtx.vfs, APPS);
+  let state = loadStoreState(winCtx.vfs, catalog());
+  const seeded = seedShippedVersions(state, catalog());
+  if (seeded !== state) { state = seeded; saveStoreState(winCtx.vfs, state, catalog()); }
   let cat = 'Tous';
   let sort = 'relevance';
   let view = null; // appId affiché en détail, ou null
 
   function persist() {
-    saveStoreState(winCtx.vfs, state, APPS);
+    saveStoreState(winCtx.vfs, state, catalog());
     winCtx.changed();
     winCtx.refreshApps?.();
   }
 
   async function doInstall(id) {
-    const def = APPS.find((a) => a.id === id);
+    const def = catalog().find((a) => a.id === id);
     try {
-      await import(`../apps/${id}.js`);
-      state = recordInstall(install(state, id, APPS), id);
+      if (def && def.published) await resolvePublishedLoader(winCtx.vfs, id);
+      else await import(`../apps/${id}.js`);
+      state = recordInstall(install(state, id, catalog()), id, catalog());
       persist();
-      winCtx.notify(`« ${def.name} » installée ✅ (v${metaFor(id).version})`, 'success');
+      winCtx.notify(`« ${def ? def.name : id} » installée ✅ (v${metaFor(id, catalog()).version})`, 'success');
       render();
     } catch (err) {
       winCtx.notify(`Installation impossible : ${err.message}`, 'error');
@@ -58,9 +64,9 @@ export function mount(body, winCtx) {
   }
 
   function doUninstall(id) {
-    const def = APPS.find((a) => a.id === id);
+    const def = catalog().find((a) => a.id === id);
     try {
-      state = uninstall(state, id, APPS);
+      state = uninstall(state, id, catalog());
     } catch (err) {
       winCtx.notify(err.message, 'error');
       return;
@@ -79,9 +85,27 @@ export function mount(body, winCtx) {
   }
 
   function doUpdate(id) {
-    state = recordUpdate(state, id);
+    state = recordUpdate(state, id, catalog());
     persist();
-    winCtx.notify(`« ${APPS.find((a) => a.id === id)?.name} » mise à jour en v${metaFor(id).version} 🔄`, 'success');
+    winCtx.notify(`« ${catalog().find((a) => a.id === id)?.name} » mise à jour en v${metaFor(id, catalog()).version} 🔄`, 'success');
+    render();
+  }
+
+  // Supprime complètement une app publiée (code retiré de la sauvegarde)
+  function doUnpublish(id) {
+    const def = catalog().find((a) => a.id === id);
+    if (!def || !def.published) return;
+    if (!window.confirm(`Supprimer « ${def.name} » du Store ? Son code sera retiré de votre sauvegarde.`)) return;
+    unpublishApp(winCtx.vfs, id);
+    invalidateLoaderCache(id);
+    state = { ...state, installed: state.installed.filter((x) => x !== id), versions: { ...state.versions } };
+    delete state.versions[id];
+    persist();
+    for (const w of [...(winCtx.wm?.windows || [])]) {
+      if (w.appId === id) { try { winCtx.closeWindow(w.id); } catch { /* déjà fermée */ } }
+    }
+    winCtx.notify(`« ${def.name} » supprimée du Store 🗑`, 'info');
+    view = null;
     render();
   }
 
@@ -90,8 +114,11 @@ export function mount(body, winCtx) {
   }
 
   function card(def, installed) {
-    const meta = metaFor(def.id);
-    const upd = installed && isUpdateAvailable(state, def.id);
+    const meta = metaFor(def.id, catalog());
+    const upd = installed && isUpdateAvailable(state, def.id, catalog());
+    const metaLine = meta.rating > 0
+      ? `${starsMini(meta.rating)} <span class="fx-muted">${meta.rating} (${meta.ratingsCount}) · ${meta.downloads.toLocaleString('fr-FR')} dl · ${meta.sizeKb} Ko</span>`
+      : `<span class="st-pub">🆕 Nouveau</span> <span class="fx-muted">${meta.downloads.toLocaleString('fr-FR')} dl · ${meta.sizeKb} Ko</span>`;
     const el = document.createElement('div');
     el.className = 'st-card';
     el.setAttribute('role', 'button');
@@ -100,9 +127,9 @@ export function mount(body, winCtx) {
       <div class="st-card-icon">${def.icon}</div>
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
-        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}</div>
+        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}</div>
         <div class="st-card-desc fx-muted"></div>
-        <div class="st-card-meta">${starsMini(meta.rating)} <span class="fx-muted">${meta.rating} (${meta.ratingsCount}) · ${meta.downloads.toLocaleString('fr-FR')} dl · ${meta.sizeKb} Ko</span>${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
+        <div class="st-card-meta">${metaLine}${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
       </div>
       <div class="st-card-actions"></div>
     `;
@@ -149,13 +176,13 @@ export function mount(body, winCtx) {
 
   function renderList() {
     const q = searchEl.value;
-    const filtered = sortCatalog(byCategory(searchCatalog(APPS, q), cat), sort, q);
+    const filtered = sortCatalog(byCategory(searchCatalog(catalog(), q), cat), sort, q, catalog());
     const installed = filtered.filter((a) => isInstalled(state, a.id));
     const available = filtered.filter((a) => !isInstalled(state, a.id));
     countEl.textContent = `${installed.length} installée(s) · ${available.length} disponible(s)`;
 
     catsEl.innerHTML = '';
-    for (const c of ['Tous', ...categories(APPS)]) {
+    for (const c of [...new Set(['Tous', COMMUNITY_CATEGORY, ...categories(catalog())])]) {
       const b = document.createElement('button');
       b.className = 'fe-btn st-cat' + (c === cat ? ' current' : '');
       b.textContent = c;
@@ -164,7 +191,7 @@ export function mount(body, winCtx) {
     }
 
     bodyEl.innerHTML = '';
-    const feats = featured(APPS).filter((a) => !q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase()));
+    const feats = featured(catalog()).filter((a) => !q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase()));
     if (cat === 'Tous' && sort === 'relevance' && feats.length) {
       const fw = document.createElement('div');
       fw.className = 'st-featured';
@@ -198,14 +225,17 @@ export function mount(body, winCtx) {
   }
 
   function renderDetail() {
-    const def = APPS.find((a) => a.id === view);
+    const def = catalog().find((a) => a.id === view);
     if (!def) { view = null; render(); return; }
-    const meta = metaFor(def.id);
+    const meta = metaFor(def.id, catalog());
     const installed = isInstalled(state, def.id);
-    const upd = installed && isUpdateAvailable(state, def.id);
+    const upd = installed && isUpdateAvailable(state, def.id, catalog());
     const uReviews = userReviewsFor(winCtx.vfs, def.id);
     const eff = effectiveRating(meta, uReviews);
-    const rel = relatedApps(def.id, APPS, 4);
+    const rel = relatedApps(def.id, catalog(), 4);
+    const starsLine = eff.count > 0
+      ? `${starsLabel(eff.rating)} <b>${eff.rating}</b> <span class="fx-muted">(${eff.count} avis)</span>`
+      : '<span class="fx-muted">Pas encore noté — soyez le premier ⭐</span>';
 
     bodyEl.innerHTML = '';
     const wrap = document.createElement('div');
@@ -221,7 +251,7 @@ export function mount(body, winCtx) {
         <div class="fx-grow">
           <div class="st-detail-name"></div>
           <div class="st-detail-sub fx-muted"></div>
-          <div class="st-detail-stars">${starsLabel(eff.rating)} <b>${eff.rating}</b> <span class="fx-muted">(${eff.count} avis)</span> · ${meta.downloads.toLocaleString('fr-FR')} téléchargements · ${meta.sizeKb} Ko</div>
+          <div class="st-detail-stars">${starsLine} · ${meta.downloads.toLocaleString('fr-FR')} téléchargements · ${meta.sizeKb} Ko</div>
           <div class="st-detail-actions"></div>
         </div>
       </div>
@@ -276,6 +306,14 @@ export function mount(body, winCtx) {
       btn.textContent = `⬇ Installer (v${meta.version}, ${meta.sizeKb} Ko)`;
       btn.addEventListener('click', () => { btn.disabled = true; doInstall(def.id); });
       actions.appendChild(btn);
+    }
+    if (def.published) {
+      const del = document.createElement('button');
+      del.className = 'fe-btn st-uninstall dev-del';
+      del.textContent = '🗑 Supprimer du Store';
+      del.title = 'Retire définitivement cette app publiée (code inclus)';
+      del.addEventListener('click', () => doUnpublish(def.id));
+      actions.appendChild(del);
     }
 
     // aperçu : 3 panneaux stylisés
@@ -337,7 +375,7 @@ export function mount(body, winCtx) {
     // recommandations
     const relEl = wrap.querySelector('.st-related');
     for (const r of rel) {
-      const m = metaFor(r.id);
+      const m = metaFor(r.id, catalog());
       const mini = document.createElement('div');
       mini.className = 'st-card st-mini';
       mini.setAttribute('role', 'button');
@@ -355,11 +393,14 @@ export function mount(body, winCtx) {
 
   function render() {
     bodyEl.scrollTop = 0;
+    state = loadStoreState(winCtx.vfs, catalog()); // recharge : apps publiées / install changeant ailleurs
     if (view) renderDetail();
     else renderList();
   }
 
   searchEl.addEventListener('input', () => { view = null; render(); });
   sortEl.addEventListener('change', () => { sort = sortEl.value; view = null; render(); });
+  app.querySelector('.st-dev').addEventListener('click', () => winCtx.openApp('devstudio'));
+  app.querySelector('.st-refresh').addEventListener('click', () => render());
   render();
 }

@@ -58,10 +58,31 @@ function pickN(arr, h, n) {
   return out;
 }
 
-export function metaFor(appId) {
-  const app = APPS.find((a) => a.id === appId);
-  if (!app) throw new Error(`Application inconnue : ${appId}`);
-  const explicit = EXPLICIT[appId] || {};
+// Accepte un id (cherché dans catalog) ou directement une définition d'app.
+// Les apps publiées par l'utilisateur (def.published) ont des métadonnées
+// dérivées de leur définition (éditeur = publisher, note 0 = « Nouveau »).
+export function metaFor(appIdOrDef, catalog = APPS) {
+  const app = typeof appIdOrDef === 'object' && appIdOrDef !== null
+    ? appIdOrDef
+    : catalog.find((a) => a.id === appIdOrDef);
+  if (!app) throw new Error(`Application inconnue : ${appIdOrDef}`);
+  const appId = app.id;
+  let explicit = EXPLICIT[appId] || null;
+  if (!explicit && app.published) {
+    explicit = {
+      publisher: app.publisher || 'Moi',
+      version: app.version || '1.0.0',
+      rating: 0,
+      ratingsCount: 0,
+      downloads: app.downloads || 0,
+      sizeKb: Math.max(1, Math.round((app.code || '').length / 1024)),
+      releasedAt: app.createdAt || new Date().toISOString().slice(0, 10),
+      longDesc: app.desc || app.hint || '',
+      changelog: [`${app.version || '1.0.0'} — publiée par ${app.publisher || 'Moi'} dans le Store`],
+      reviews: []
+    };
+  }
+  explicit = explicit || {};
   const h = hashId(appId);
   const rating = explicit.rating ?? Math.round((3.6 + ((h % 14) / 10)) * 10) / 10; // 3.6..5.0
   const ratingsCount = explicit.ratingsCount ?? 40 + (h % 1500);
@@ -144,12 +165,12 @@ export const SORTS = Object.freeze([
   { id: 'recent', label: '🆕 Nouveautés' }
 ]);
 
-export function sortCatalog(list, mode = 'relevance', q = '') {
+export function sortCatalog(list, mode = 'relevance', q = '', catalog = APPS) {
   const arr = [...list];
   const needle = String(q || '').trim().toLowerCase();
-  if (mode === 'popular') arr.sort((a, b) => metaFor(b.id).downloads - metaFor(a.id).downloads);
-  else if (mode === 'rated') arr.sort((a, b) => metaFor(b.id).rating - metaFor(a.id).rating);
-  else if (mode === 'recent') arr.sort((a, b) => metaFor(b.id).releasedAt.localeCompare(metaFor(a.id).releasedAt));
+  if (mode === 'popular') arr.sort((a, b) => metaFor(b.id, catalog).downloads - metaFor(a.id, catalog).downloads);
+  else if (mode === 'rated') arr.sort((a, b) => metaFor(b.id, catalog).rating - metaFor(a.id, catalog).rating);
+  else if (mode === 'recent') arr.sort((a, b) => metaFor(b.id, catalog).releasedAt.localeCompare(metaFor(a.id, catalog).releasedAt));
   else if (needle) {
     arr.sort((a, b) => {
       const sa = `${a.name} ${a.hint}`.toLowerCase().includes(needle) ? 0 : 1;
@@ -171,10 +192,10 @@ export function sanitizeVersions(input) {
   return out;
 }
 
-export function isUpdateAvailable(state, appId) {
+export function isUpdateAvailable(state, appId, catalog = APPS) {
   const installed = state?.versions?.[appId];
   if (!installed) return false;
-  return compareVersions(metaFor(appId).version, installed) > 0;
+  return compareVersions(metaFor(appId, catalog).version, installed) > 0;
 }
 
 export function compareVersions(a, b) {
@@ -187,12 +208,12 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-export function recordInstall(state, appId) {
-  return { ...state, versions: { ...sanitizeVersions(state?.versions), [appId]: metaFor(appId).version } };
+export function recordInstall(state, appId, catalog = APPS) {
+  return { ...state, versions: { ...sanitizeVersions(state?.versions), [appId]: metaFor(appId, catalog).version } };
 }
 
-export function recordUpdate(state, appId) {
-  return recordInstall(state, appId);
+export function recordUpdate(state, appId, catalog = APPS) {
+  return recordInstall(state, appId, catalog);
 }
 
 // Enregistre la version courante pour les apps déjà installées qui n'en ont pas
@@ -203,7 +224,7 @@ export function seedShippedVersions(state, catalog = APPS) {
   let changed = false;
   for (const id of state?.installed || []) {
     if (!versions[id] && catalog.some((a) => a.id === id)) {
-      versions[id] = metaFor(id).version;
+      versions[id] = metaFor(id, catalog).version;
       changed = true;
     }
   }
@@ -212,11 +233,11 @@ export function seedShippedVersions(state, catalog = APPS) {
 
 // ---- recommandations ----
 export function relatedApps(appId, catalog = APPS, n = 4) {
-  const app = APPS.find((a) => a.id === appId);
+  const app = catalog.find((a) => a.id === appId);
   if (!app) return [];
   return catalog
     .filter((a) => a.id !== appId && a.category === app.category)
-    .sort((a, b) => metaFor(b.id).rating - metaFor(a.id).rating)
+    .sort((a, b) => metaFor(b.id, catalog).rating - metaFor(a.id, catalog).rating)
     .slice(0, n);
 }
 

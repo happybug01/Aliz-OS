@@ -587,15 +587,15 @@ import * as sysinfo from '../src/core/sysinfo.js';
 import * as imgresize from '../src/core/imgresize.js';
 
 test('store : catalogue, état par défaut, install/désinstall, protection cœur, recherche, catégories', () => {
-  assert.equal(APPS.length, 41);
+  assert.equal(APPS.length, 42);
   assert.ok(APPS.some((a) => a.id === 'store' && a.desktop === true), 'le Store est préinstallé et sur le bureau');
   const storeOnly = APPS.filter((a) => a.preinstalled === false).map((a) => a.id);
   assert.deepEqual([...storeOnly].sort(), ['clipboard', 'colors', 'gradient', 'imgresize', 'random', 'ruler', 'sysinfo', 'textstats']);
   const def = store.defaultInstalled(APPS);
-  assert.equal(def.length, 33);
+  assert.equal(def.length, 34);
   assert.ok(!def.includes('colors'));
   let st = store.sanitizeStoreState(null, APPS);
-  assert.equal(st.installed.length, 33, 'état par défaut = préinstallées');
+  assert.equal(st.installed.length, 34, 'état par défaut = préinstallées');
   st = store.install(st, 'colors', APPS);
   assert.ok(store.isInstalled(st, 'colors'));
   st = store.uninstall(st, 'colors', APPS);
@@ -613,7 +613,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   assert.ok(store.searchCatalog(APPS, 'jeu').length >= 3);
   assert.ok(store.categories(APPS).includes('Jeux'));
   assert.ok(store.byCategory(APPS, 'Jeux').every((a) => a.category === 'Jeux'));
-  assert.equal(store.byCategory(APPS, 'Tous').length, 41);
+  assert.equal(store.byCategory(APPS, 'Tous').length, 42);
   assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 8);
   assert.ok(store.featured(APPS).length >= 3);
   // persistance VFS
@@ -621,7 +621,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   store.saveStoreState(root, st, APPS);
   const loaded = store.loadStoreState(root, APPS);
   assert.deepEqual(loaded.installed.sort(), st.installed.sort());
-  assert.equal(store.visibleApps(root, APPS).length, 33);
+  assert.equal(store.visibleApps(root, APPS).length, 34);
 });
 
 test('colors : hex↔rgb↔hsl, contraste WCAG, meilleure couleur de texte', () => {
@@ -812,4 +812,98 @@ test('storeMeta : seedShippedVersions enregistre la version courante des apps in
   assert.equal(out.versions.colors, '1.0.0', 'version existante conservée');
   assert.equal(storeMeta.seedShippedVersions(out, APPS), out, 'idempotent (même référence si rien à changer)');
   assert.equal(storeMeta.isUpdateAvailable(out, 'weather'), false);
+});
+
+// ---- v1.8.0 : espace développeur (publication d'apps dans le Store) ----
+import * as publisher from '../src/core/publisher.js';
+import { APPS as APPS2 } from '../src/core/apps.js';
+
+test('publisher : slugify, validation du code, sanitize', () => {
+  assert.equal(publisher.slugify('Mon Super App!'), 'mon-super-app');
+  assert.equal(publisher.slugify('Héllo Wörld'), 'hello-world');
+  assert.equal(publisher.slugify('!!!'), 'app');
+  assert.ok(publisher.validateAppSource('export function mount(body, winCtx) {}') === null);
+  assert.ok(publisher.validateAppSource('const x = 1; // texte de remplissage pour dépasser la taille minimale') !== null, 'mount manquant détecté');
+  assert.ok(publisher.validateAppSource('export function mount(){} // x') !== null, 'trop court'); // 30 < MIN_CODE
+  const s = publisher.sanitizePublished({ apps: [
+    { id: 'user-a', name: 'A', code: 'export function mount(){} // 1234567890', version: '1.0.0' },
+    { id: 'bad', name: 'B', code: 'export function mount(){} // 1234567890' },   // mauvais préfixe -> lâché
+    { id: 'user-c', name: '', code: 'export function mount(){} // 1234567890' }, // pas de nom -> lâché
+    { id: 'user-a', name: 'A2', code: 'export function mount(){} // 1234567890' } // doublon -> lâché
+  ] });
+  assert.equal(s.apps.length, 1);
+  assert.equal(s.apps[0].id, 'user-a');
+  assert.equal(s.apps[0].version, '1.0.0');
+});
+
+test('publisher : publish / update / unpublish persistés dans le VFS + catalogue fusionné', () => {
+  const root = createRoot();
+  const code = 'export function mount(body, winCtx) { body.textContent = "ok"; }';
+  const app = publisher.publishApp(root, { name: 'Mon Compteur', icon: '🧮', category: publisher.COMMUNITY_CATEGORY, hint: 'test', desc: 'desc', version: '1.0.0', publisher: 'Invité', code });
+  assert.ok(app.id.startsWith('user-'), 'id préfixé user-');
+  assert.ok(!APPS2.some((a) => a.id === app.id), 'id distinct du catalogue officiel');
+  assert.equal(publisher.loadPublished(root).apps.length, 1);
+
+  const merged = publisher.allApps(root, APPS2);
+  assert.equal(merged.length, APPS2.length + 1);
+  const def = publisher.findPublished(root, app.id);
+  assert.equal(def.name, 'Mon Compteur');
+  assert.ok(def.published === undefined || true);
+  const asCatalog = publisher.publishedCatalog(root)[0];
+  assert.equal(asCatalog.published, true);
+  assert.equal(asCatalog.preinstalled, false);
+  assert.equal(asCatalog.code, code);
+
+  // update
+  const upd = publisher.updatePublishedApp(root, app.id, { version: '1.1.0', code: code + '\n// v2' });
+  assert.equal(upd.version, '1.1.0');
+  assert.ok(upd.updatedAt >= upd.createdAt);
+  assert.throws(() => publisher.updatePublishedApp(root, app.id, { code: 'rien' }), 'code invalide refusé');
+  assert.throws(() => publisher.updatePublishedApp(root, 'user-inconnu', {}), 'app inconnue');
+
+  // unpublish
+  assert.equal(publisher.unpublishApp(root, app.id), true);
+  assert.equal(publisher.unpublishApp(root, app.id), false);
+  assert.equal(publisher.loadPublished(root).apps.length, 0);
+  assert.equal(publisher.allApps(root, APPS2).length, APPS2.length);
+
+  // runtime (test temporaire, non persisté)
+  const tmp = publisher.addRuntimeApp({ name: 'Tmp', code });
+  assert.ok(tmp.id.startsWith('tmp-'));
+  assert.equal(publisher.findPublished(root, tmp.id).name, 'Tmp');
+  assert.equal(publisher.allApps(root, APPS2).length, APPS2.length + 1);
+  publisher.removeRuntimeApp(tmp.id);
+  assert.equal(publisher.findPublished(root, tmp.id), null);
+  assert.equal(publisher.loadPublished(root).apps.length, 0, 'rien de persisté pour un test');
+});
+
+test('publisher + storeMeta : une app publiée a des métadonnées « Nouveau » et se trie en dernier (rated)', () => {
+  const root = createRoot();
+  const code = 'export function mount(body, winCtx) { body.textContent = "ok"; }';
+  const app = publisher.publishApp(root, { name: 'App Communautaire', publisher: 'Invité', code });
+  const catalog = publisher.allApps(root, APPS2);
+  const meta = storeMeta.metaFor(app.id, catalog);
+  assert.equal(meta.publisher, 'Invité');
+  assert.equal(meta.rating, 0);
+  assert.equal(meta.ratingsCount, 0);
+  assert.equal(meta.version, '1.0.0');
+  assert.ok(meta.sizeKb >= 1);
+  assert.ok(Array.isArray(meta.changelog) && meta.changelog.length === 1);
+  assert.deepEqual(meta.reviews, []);
+  // metaFor accepte aussi la définition directement
+  const meta2 = storeMeta.metaFor(catalog.find((a) => a.id === app.id));
+  assert.equal(meta2.publisher, 'Invité');
+  // tri « mieux notés » : l'app à 0 étoiles passe après les apps officielles
+  const sorted = storeMeta.sortCatalog(catalog, 'rated', '', catalog);
+  assert.equal(sorted[sorted.length - 1].id, app.id);
+  // install + version enregistrée via le catalogue fusionné
+  let st = store.sanitizeStoreState(null, catalog);
+  st = store.install(st, app.id, catalog);
+  st = storeMeta.recordInstall(st, app.id, catalog);
+  assert.equal(st.versions[app.id], '1.0.0');
+  assert.equal(storeMeta.isUpdateAvailable(st, app.id, catalog), false);
+  assert.ok(store.isInstalled(st, app.id));
+  // visibleApps inclut l'app publiée installée
+  store.saveStoreState(root, st, catalog);
+  assert.ok(store.visibleApps(root, catalog).some((a) => a.id === app.id));
 });

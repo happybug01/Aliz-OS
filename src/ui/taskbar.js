@@ -1,6 +1,7 @@
 import { formatClock, formatDateLong } from '../core/settings.js';
 import { visibleWindows, DESKTOP_COUNT } from '../core/wm.js';
-import { getApp } from '../core/apps.js';
+import { APPS } from '../core/apps.js';
+import { findPublished } from '../core/publisher.js';
 
 export function mountTaskbar(ctx, container) {
   const bar = document.createElement('div');
@@ -83,7 +84,7 @@ export function mountTaskbar(ctx, container) {
   function updateWindows() {
     tasksEl.innerHTML = '';
     for (const win of visibleWindows(ctx.wm)) {
-      const app = getApp(win.appId);
+      const app = APPS.find((a) => a.id === win.appId) || findPublished(ctx.vfs, win.appId) || { icon: '🧩', name: win.appId };
       const btn = document.createElement('button');
       btn.className = 'task-btn';
       if (win.id === ctx.wm.activeId && win.state !== 'minimized') btn.classList.add('active');

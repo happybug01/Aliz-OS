@@ -21,6 +21,7 @@ export const APPS = Object.freeze([
   { id: 'units', name: 'Convertisseur', icon: '📏', w: 500, h: 430, singleton: true, desktop: false, category: 'Utilitaires', hint: 'Unités, température, données, vitesse…' },
   { id: 'currency', name: 'Devises', icon: '💱', w: 500, h: 430, singleton: true, desktop: false, category: 'Utilitaires', hint: 'Taux de change en direct (open.er-api.com)' },
   { id: 'devtools', name: 'Outils dev', icon: '🛠️', w: 700, h: 560, singleton: true, desktop: false, category: 'Dev', hint: 'Base64, SHA-256, JSON, URL, dates, UUID, diff' },
+  { id: 'devstudio', name: 'Studio Dev', icon: '👨‍💻', w: 940, h: 660, singleton: true, desktop: false, category: 'Dev', featured: true, desc: 'Créez et publiez vos propres applications dans le Store : nom, icône, catégorie et code JS. Elles apparaissent dans la catégorie « Communauté » et partent dans votre sauvegarde .alizeos.json.', hint: 'Publier une app dans le Store' },
   { id: 'passgen', name: 'Générateur mdp', icon: '🔑', w: 460, h: 490, singleton: true, desktop: false, category: 'Sécurité', hint: 'Mots de passe forts générés localement (crypto)' },
   { id: 'vault', name: 'Coffre-fort', icon: '🔐', w: 680, h: 540, singleton: true, desktop: false, category: 'Sécurité', featured: true, desc: 'Mots de passe chiffrés AES-256-GCM (PBKDF2 150k, mot de passe maître).', hint: 'Chiffrement AES-256-GCM' },
   { id: 'weather', name: 'Météo', icon: '🌤️', w: 580, h: 560, singleton: true, desktop: true, category: 'Utilitaires', featured: true, desc: 'Prévisions 7 jours via open-meteo, géolocalisation possible.', hint: 'Prévisions 7 jours (open-meteo)' },
@@ -57,17 +58,17 @@ export function getApp(id) {
   return app;
 }
 
-export function listApps(state) {
+export function listApps(state, catalog = APPS) {
   const arr = state && Array.isArray(state.installed)
-    ? APPS.filter((a) => state.installed.includes(a.id))
-    : APPS.filter((a) => a.preinstalled !== false);
+    ? catalog.filter((a) => state.installed.includes(a.id))
+    : catalog.filter((a) => a.preinstalled !== false);
   return [...arr];
 }
 
-export function listDesktopApps(state) {
-  return listApps(state).filter((a) => a.desktop);
+export function listDesktopApps(state, catalog = APPS) {
+  return listApps(state, catalog).filter((a) => a.desktop);
 }
 
-export function isValidAppId(id) {
-  return APPS.some((a) => a.id === id);
+export function isValidAppId(id, catalog = APPS) {
+  return catalog.some((a) => a.id === id);
 }
