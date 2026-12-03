@@ -34,6 +34,24 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 | 📊 Moniteur | Uptime, fenêtres/processus cliquables, disque virtuel, corbeille, favoris, mode d'affichage |
 | ⚙️ Paramètres | Profil, thèmes (sombre/clair/**auto jour-nuit**), zoom 90–125 %, **mode PC/mobile**, accent, **code de verrouillage (hash salé)**, ne pas déranger, sauvegarde, réinitialisation |
 | ℹ️ À propos | Version, raccourcis, crédits |
+| ✅ Tâches | Liste persistante : ajouter/cocher/filtrer/supprimer |
+| 📅 Calendrier | Vue mois, événements par jour, aujourd'hui surligné |
+| 👤 Contacts | Carnet local avec recherche (nom/tél/email/note) |
+| 🍅 Pomodoro | Minuteur de concentration 25/5/15, cycles, bip sonore |
+| 📝 Éditeur MD | Markdown + aperçu en direct, sauvegarde en `.md` |
+| 🧮 Tableur | Grille éditable, formules `=SUM(A1:A3)`, `=AVERAGE`, `=MAX*…`, import/export CSV |
+| 📏 Convertisseur | Longueur, masse, volume, données, vitesse, durée, température |
+| 💱 Devises | Taux en direct (open.er-api.com) + taux de secours hors ligne |
+| 🛠️ Outils dev | Base64, SHA-256, JSON (jolifier/valider), URL, dates↔timestamps, UUID, diff |
+| 🔑 Générateur mdp | Mots de passe crypto locaux, entropie en bits, indicateur de force |
+| 🔐 Coffre-fort | Entrées chiffrées **AES-256-GCM** (PBKDF2 150k itérations, mot de passe maître) |
+| 🌤️ Météo | open-meteo : ville ou 📍 géolocalisation, prévisions 7 jours |
+| 📰 Actualités | Flux RSS (France Info, Le Monde, 20 Minutes, L'Express, Futura, BBC) lus dans l'OS |
+| 🌍 Horloge mondiale | Fuseaux ajoutables, mise à jour en direct |
+| 🗣️ Traducteur | MyMemory : 14 langues, auto-détection, swap ⇄ |
+| 🎵 Lecteur audio | Playlist des fichiers audio du VFS, import, progression, volume |
+| 🖼️ Visionneuse | Grille des images du VFS, plein écran, zoom, ← → |
+| 🔢 2048 / 🐍 Snake / 🎯 Pendu | Trois jeux jouables clavier + tactile (swipe) |
 
 ## ✨ 20+ fonctions système
 
