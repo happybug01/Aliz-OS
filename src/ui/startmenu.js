@@ -25,7 +25,7 @@ export function mountStartMenu(ctx, container) {
     <div class="startmenu-actions">
       <button class="sm-action" data-action="save" title="Télécharger la sauvegarde .alizeos.json">💾<span>Sauvegarder</span></button>
       <button class="sm-action" data-action="lock" title="Verrouiller la session">🔒<span>Verrouiller</span></button>
-      <button class="sm-action" data-action="restart" title="Redémarrer AlizeOS">↻<span>Redémarrer</span></button>
+      <button class="sm-action" data-action="restart" title="Redémarrer Aliz-OS">↻<span>Redémarrer</span></button>
       <button class="sm-action" data-action="shutdown" title="Éteindre">⏻<span>Éteindre</span></button>
     </div>
   `;

@@ -1,4 +1,4 @@
-name: Déployer le site AlizeOS (GitHub Pages)
+name: Déployer le site Aliz-OS (GitHub Pages)
 
 on:
   push:

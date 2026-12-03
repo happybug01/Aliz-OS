@@ -10,10 +10,10 @@ export function mount(body, winCtx) {
   app.innerHTML = `
     <div class="about-hero">
       <div class="about-logo">✦</div>
-      <div class="about-name">AlizeOS</div>
+      <div class="about-name">Aliz-OS</div>
       <div class="about-version">version ${OS_VERSION} — système d'exploitation complet, dans le navigateur</div>
     </div>
-    <p class="about-desc"><strong>Ce n'est pas une maquette d'interface.</strong> AlizeOS est un véritable système d'exploitation exécuté par votre navigateur : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, processus applicatifs, verrouillage, bureaux virtuels — et une <strong>sauvegarde d'état complète</strong> exportable dans un seul fichier.</p>
+    <p class="about-desc"><strong>Ce n'est pas une maquette d'interface.</strong> Aliz-OS est un véritable système d'exploitation exécuté par votre navigateur : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, processus applicatifs, verrouillage, bureaux virtuels — et une <strong>sauvegarde d'état complète</strong> exportable dans un seul fichier.</p>
     <div class="about-save">
       <strong>Sauvegarde portable :</strong> menu Démarrer → 💾 Sauvegarder télécharge un fichier
       <code>.alizeos.json</code> (versionné + signé par empreinte). Sur n'importe quelle autre machine,

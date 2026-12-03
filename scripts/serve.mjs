@@ -44,5 +44,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`AlizeOS disponible sur http://${HOST}:${PORT}`);
+  console.log(`Aliz-OS disponible sur http://${HOST}:${PORT}`);
 });

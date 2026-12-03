@@ -1,14 +1,14 @@
-# ✦ AlizeOS
+# ✦ Aliz-OS
 
-**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer AlizeOS en ligne**](https://happybug01.github.io/AlizeOS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
+**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer Aliz-OS en ligne**](https://happybug01.github.io/Aliz-OS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
 
-> **Ce n'est pas une maquette d'interface.** AlizeOS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
+> **Ce n'est pas une maquette d'interface.** Aliz-OS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
 Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
-1. Ouvrir **https://happybug01.github.io/AlizeOS/**
+1. Ouvrir **https://happybug01.github.io/Aliz-OS/**
 
 (Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 

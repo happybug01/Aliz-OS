@@ -11,8 +11,8 @@ a{color:#c7cdea;background:#ffffff10;border:1px solid #ffffff1e;padding:8px 14px
 a:hover{background:#ffffff22}
 .small{font-size:12px;color:#5b6480}
 </style></head><body>
-<h1><span class="star">✦</span> AlizeOS <span style="font-size:16px;color:#9aa3c0">Navigateur</span></h1>
-<p>Page de démarrage d'AlizeOS. Tapez une adresse ou des mots-clés dans la barre d'adresse, ou choisissez un raccourci :</p>
+<h1><span class="star">✦</span> Aliz-OS <span style="font-size:16px;color:#9aa3c0">Navigateur</span></h1>
+<p>Page de démarrage d'Aliz-OS. Tapez une adresse ou des mots-clés dans la barre d'adresse, ou choisissez un raccourci :</p>
 <form id="f"><input id="q" placeholder="Rechercher sur le web…" autofocus><button>Chercher</button></form>
 <div class="links">
 <a href="https://fr.wikipedia.org" data-nav>Wikipédia</a>
@@ -23,7 +23,7 @@ a:hover{background:#ffffff22}
 <a href="https://searx.be" data-nav>SearXNG</a>
 <a href="https://www.youtube.com" data-nav>▶️ YouTube</a>
 </div>
-<div class="small">Astuce : Ctrl+K recherche dans tout AlizeOS (apps + fichiers). Certains grands sites (Google, YouTube, GitHub…) interdisent l'affichage en cadre : utilisez ↗ pour les ouvrir dans un onglet.</div>
+<div class="small">Astuce : Ctrl+K recherche dans tout Aliz-OS (apps + fichiers). Certains grands sites (Google, YouTube, GitHub…) interdisent l'affichage en cadre : utilisez ↗ pour les ouvrir dans un onglet.</div>
 <script>
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)parent.postMessage({type:'alizeos-nav',url:q},'*')});
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();parent.postMessage({type:'alizeos-nav',url:a.getAttribute('href')},'*')}));
@@ -40,7 +40,7 @@ code{background:#ffffff14;padding:3px 9px;border-radius:6px;font-size:12px;color
 </style></head><body>
 <div class="big">↗</div>
 <div class="h">${esc(title)} s'ouvre dans un nouvel onglet</div>
-<p>Ce site bloque l'affichage dans un cadre (X-Frame-Options / frame-ancestors) : AlizeOS l'a donc ouvert dans un <strong>vrai onglet de votre navigateur</strong>.</p>
+<p>Ce site bloque l'affichage dans un cadre (X-Frame-Options / frame-ancestors) : Aliz-OS l'a donc ouvert dans un <strong>vrai onglet de votre navigateur</strong>.</p>
 <p><code>${esc(url)}</code></p>
 </body></html>`;
 }
@@ -57,7 +57,7 @@ button{height:42px;border-radius:10px;border:none;background:#7c6cff;color:#fff;
 .small{font-size:12px;color:#5b6480}.ext{background:#ffffff10;border:1px solid #ffffff2e;height:auto;padding:8px 14px;border-radius:10px}
 </style></head><body>
 <div class="y">▶️</div>
-<div class="h">YouTube dans AlizeOS</div>
+<div class="h">YouTube dans Aliz-OS</div>
 <p>YouTube interdit l'affichage de ses pages dans un cadre, mais <strong>les vidéos se lisent ici, dans l'OS</strong> : collez un lien <code>youtube.com/watch?v=…</code> ou <code>youtu.be/…</code> dans la barre d'adresse.</p>
 <form id="f"><input id="q" placeholder="Rechercher une vidéo…" value="${qEsc}" autofocus><button>Rechercher</button></form>
 <p class="small">Recherche via Bing (affichable dans l'OS) : <code>site:youtube.com …</code><br>
@@ -106,7 +106,7 @@ body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,
 .foot a{color:#7c6cff}
 </style></head><body>
 <h1 class="h">🔍 Résultats pour <span class="q">${esc(query)}</span></h1>
-<p class="sub">${results.length} résultat(s) extraits en direct de Bing (via r.jina.ai) · les liens s'ouvrent <strong>dans AlizeOS</strong></p>
+<p class="sub">${results.length} résultat(s) extraits en direct de Bing (via r.jina.ai) · les liens s'ouvrent <strong>dans Aliz-OS</strong></p>
 ${rows}
 <p class="foot">Voir tous les résultats sur <a href="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" data-url="${esc(SEARCH_ENGINE + encodeURIComponent(query))}" class="r">Bing dans le cadre</a> · Astuce : un lien <code>youtube.com/watch?v=…</code> se lit en vidéo dans l'OS ▶️</p>
 <script>
@@ -146,7 +146,7 @@ body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b0e1a,
 .empty{color:#9aa3c0;font-size:13px;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.15);border-radius:12px;padding:14px}
 </style></head><body>
 <h1 class="h">▶️ Vidéos YouTube pour <span class="q">${esc(query)}</span></h1>
-<p class="sub">${cards.length ? cards.length + ' vidéo(s) trouvée(s) — cliquez : la lecture se fait DANS AlizeOS ▶️' : 'Recherche de vidéos YouTube…'}</p>
+<p class="sub">${cards.length ? cards.length + ' vidéo(s) trouvée(s) — cliquez : la lecture se fait DANS Aliz-OS ▶️' : 'Recherche de vidéos YouTube…'}</p>
 ${cards.length ? `<div class="grid">${grid}</div>` : '<div class="empty">Aucun lien vidéo direct trouvé via l\'API — utilisez le bouton ci-dessous pour les résultats vidéo complets (Bing Vidéo, affiché dans le cadre).</div>'}
 <div class="actions">
   <a class="btn r" data-url="${esc(bingVideosUrl(query))}" href="${esc(bingVideosUrl(query))}">▶ Résultats vidéo complets (Bing, dans le cadre)</a>
@@ -183,7 +183,7 @@ export function mount(body, winCtx, opts = {}) {
       <div class="br-blocked" hidden>
         <div class="br-blocked-card">
           <div class="br-blocked-title">Ce site bloque l'affichage dans un cadre</div>
-          <div class="br-blocked-msg">C'est une protection du site lui-même (X-Frame-Options / frame-ancestors), pas un bug d'AlizeOS. Ouvrez-le dans un vrai onglet :</div>
+          <div class="br-blocked-msg">C'est une protection du site lui-même (X-Frame-Options / frame-ancestors), pas un bug d'Aliz-OS. Ouvrez-le dans un vrai onglet :</div>
           <div class="br-blocked-url"></div>
           <div class="br-blocked-actions">
             <button class="br-btn br-blocked-reader">📖 Lire dans l'OS (lecteur)</button>
@@ -388,8 +388,8 @@ export function mount(body, winCtx, opts = {}) {
     address.value = url === HOME_URL ? 'alizeos://start' : url;
     const sec = securityLevel(url);
     secEl.textContent = sec === 'https' ? '🔒' : sec === 'http' ? '⚠' : '✦';
-    secEl.title = sec === 'https' ? 'Connexion sécurisée (HTTPS)' : sec === 'http' ? 'Connexion non chiffrée (HTTP)' : 'Page interne AlizeOS';
-    urlEl.textContent = url === HOME_URL ? 'Page de démarrage AlizeOS' : url;
+    secEl.title = sec === 'https' ? 'Connexion sécurisée (HTTPS)' : sec === 'http' ? 'Connexion non chiffrée (HTTP)' : 'Page interne Aliz-OS';
+    urlEl.textContent = url === HOME_URL ? 'Page de démarrage Aliz-OS' : url;
     starBtn.textContent = hasBookmark({ list: bookmarks() }, url) ? '★' : '☆';
     const h = tab ? tab.history : { index: -1, stack: [] };
     backBtn.disabled = h.index <= 0;

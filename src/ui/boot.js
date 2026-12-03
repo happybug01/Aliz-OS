@@ -12,7 +12,7 @@ export function showBootScreen(container) {
   const overlay = el('div', 'boot-overlay');
   overlay.innerHTML = `
     <div class="boot-logo"><span class="boot-star">✦</span></div>
-    <div class="boot-name">AlizeOS</div>
+    <div class="boot-name">Aliz-OS</div>
     <div class="boot-tag">votre système d'exploitation dans le navigateur — v${OS_VERSION}</div>
     <div class="boot-bar"><div class="boot-bar-fill"></div></div>
   `;
@@ -37,7 +37,7 @@ export function showLockScreen(container, userName, opts = {}) {
       </form>
     ` : ''}
     <div class="lock-hint">${pinRequired ? 'Entrez votre code pour déverrouiller' : 'Touchez l\'écran ou appuyez sur une touche pour déverrouiller'}</div>
-    <div class="lock-version">AlizeOS v${OS_VERSION}</div>
+    <div class="lock-version">Aliz-OS v${OS_VERSION}</div>
   `;
   overlay.querySelector('.lock-name').textContent = userName;
   overlay.querySelector('.lock-avatar').textContent = (userName.trim()[0] || 'A').toUpperCase();
@@ -106,7 +106,7 @@ export function showShutdownScreen(container, onPowerOn) {
         <path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>
       </svg>
     </button>
-    <div class="shutdown-text">AlizeOS est éteint</div>
+    <div class="shutdown-text">Aliz-OS est éteint</div>
   `;
   container.appendChild(overlay);
   overlay.querySelector('.power-btn').addEventListener('click', () => {

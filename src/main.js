@@ -259,7 +259,7 @@ async function start() {
   if (initial.fromSave) {
     toasts.notify('Session précédente restaurée depuis la sauvegarde automatique 💾', 'save', 5200);
   } else {
-    toasts.notify(`Bienvenue dans AlizeOS ${OS_VERSION}, ${ctx.settings.userName} ✦ — Ctrl+K pour tout chercher`, 'info', 6000);
+    toasts.notify(`Bienvenue dans Aliz-OS ${OS_VERSION}, ${ctx.settings.userName} ✦ — Ctrl+K pour tout chercher`, 'info', 6000);
   }
 
   window.addEventListener('resize', () => {
@@ -340,7 +340,7 @@ async function start() {
 
 function installErrorReporter() {
   const show = (msg) => {
-    console.error('[AlizeOS]', msg);
+    console.error('[Aliz-OS]', msg);
     const app = document.getElementById('app');
     if (!app) return;
     let banner = document.getElementById('alize-error-banner');

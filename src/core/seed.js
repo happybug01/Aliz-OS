@@ -1,6 +1,6 @@
 import { createRoot, mkdir, writeFile } from './vfs.js';
 
-export const OS_VERSION = '1.5.1';
+export const OS_VERSION = '1.5.2';
 
 export function seedVfs(opts = {}) {
   const root = createRoot();
@@ -15,7 +15,7 @@ export function seedVfs(opts = {}) {
     root,
     '/Documents/Bienvenue.txt',
     [
-      'Bienvenue dans AlizeOS !',
+      'Bienvenue dans Aliz-OS !',
       '',
       'Ceci est un vrai système d\'exploitation qui tourne dans votre navigateur.',
       '',
@@ -48,7 +48,7 @@ export function seedVfs(opts = {}) {
     root,
     '/Bureau/Lisez-moi.txt',
     [
-      'Bureau virtuel d\'AlizeOS.',
+      'Bureau virtuel d\'Aliz-OS.',
       'Double-cliquez sur une icône pour ouvrir l\'application.',
       'Les fenêtres se déplacent, se redimensionnent, se réduisent.',
       ''
@@ -60,7 +60,7 @@ export function seedVfs(opts = {}) {
     root,
     '/Images/à-propos-des-fonds.txt',
     [
-      'Les fonds d\'écran d\'AlizeOS sont des dégradés CSS générés procéduralement.',
+      'Les fonds d\'écran d\'Aliz-OS sont des dégradés CSS générés procéduralement.',
       'Changez-les dans Paramètres → Apparence, ou avec « wallpaper <id> » dans le terminal.',
       ''
     ].join('\n'),

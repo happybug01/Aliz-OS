@@ -29,7 +29,7 @@ test('isFramingBlocked : hôtes connus bloquants détectés, sous-domaines OK, f
   assert.equal(isFramingBlocked('https://google.com'), true);
   assert.equal(isFramingBlocked('https://youtube.com/watch?v=1'), true);
   assert.equal(isFramingBlocked('https://developer.mozilla.org/fr/docs'), true);
-  assert.equal(isFramingBlocked('https://github.com/happybug01/AlizeOS'), true);
+  assert.equal(isFramingBlocked('https://github.com/happybug01/Aliz-OS'), true);
   assert.equal(isFramingBlocked('https://duckduckgo.com/html/?q=x'), true);
   assert.equal(isFramingBlocked('https://fr.wikipedia.org'), false);
   assert.equal(isFramingBlocked('https://example.com'), false);
@@ -137,7 +137,7 @@ test('decodeBingRedirect : redirect ck/a u=a1 base64url -> vraie URL, sinon null
   const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const enc = (u) => `https://www.bing.com/ck/a?!&&p=abc&u=a1${b64url(u)}&ntb=1`;
   assert.equal(decodeBingRedirect(enc('https://mistral.ai/')), 'https://mistral.ai/');
-  assert.equal(decodeBingRedirect(enc('https://fr.wikipedia.org/wiki/AlizeOS')), 'https://fr.wikipedia.org/wiki/AlizeOS', 'UTF-8 décodé');
+  assert.equal(decodeBingRedirect(enc('https://fr.wikipedia.org/wiki/Aliz-OS')), 'https://fr.wikipedia.org/wiki/Aliz-OS', 'UTF-8 décodé');
   assert.equal(decodeBingRedirect('https://www.bing.com/search?q=x'), null, 'pas un redirect ck/a');
   assert.equal(decodeBingRedirect('https://example.com/'), null, 'pas bing');
   assert.equal(decodeBingRedirect('https://www.bing.com/ck/a?!&&p=abc&ntb=1'), null, 'sans u=a1');

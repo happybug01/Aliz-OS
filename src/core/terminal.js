@@ -223,13 +223,13 @@ const COMMANDS = {
   },
   about: {
     usage: 'about',
-    desc: 'À propos d\'AlizeOS',
-    run: () => ({ out: `AlizeOS v${OS_VERSION} — un système d'exploitation dans votre navigateur.\nSauvegardez avec « save » puis retrouvez tout sur une autre machine.` })
+    desc: 'À propos d\'Aliz-OS',
+    run: () => ({ out: `Aliz-OS v${OS_VERSION} — un système d'exploitation dans votre navigateur.\nSauvegardez avec « save » puis retrouvez tout sur une autre machine.` })
   },
   version: {
     usage: 'version',
-    desc: 'Version d\'AlizeOS',
-    run: () => ({ out: `AlizeOS v${OS_VERSION} (format de sauvegarde v1)` })
+    desc: 'Version d\'Aliz-OS',
+    run: () => ({ out: `Aliz-OS v${OS_VERSION} (format de sauvegarde v1)` })
   },
   open: {
     usage: 'open <application>',
@@ -244,9 +244,9 @@ const COMMANDS = {
   },
   theme: {
     usage: 'theme',
-    desc: 'Thème — AlizeOS est verrouillé en mode sombre',
+    desc: 'Thème — Aliz-OS est verrouillé en mode sombre',
     run: (args, ctx) => {
-      if (args.length > 0 && args[0] !== 'sombre') return { out: `AlizeOS est verrouillé en mode sombre ✦ (demandé : ${args[0]})` };
+      if (args.length > 0 && args[0] !== 'sombre') return { out: `Aliz-OS est verrouillé en mode sombre ✦ (demandé : ${args[0]})` };
       return { out: `Thème : sombre (forcé) — ${THEMES.map((t) => t.id).join(', ')}` };
     }
   },
@@ -277,8 +277,8 @@ const COMMANDS = {
       const counts = ctx.stats();
       return {
         out: [
-          `   ✦  AlizeOS v${OS_VERSION}`,
-          `   OS        : AlizeOS (navigateur, sauvegarde v1)`,
+          `   ✦  Aliz-OS v${OS_VERSION}`,
+          `   OS        : Aliz-OS (navigateur, sauvegarde v1)`,
           `   Utilisateur: ${ctx.settings.userName}`,
           `   Thème     : ${ctx.settings.theme} / ${getWallpaper(ctx.settings.wallpaper).label}`,
           `   Fichiers  : ${counts.files} fichier(s), ${counts.dirs} dossier(s)`,
