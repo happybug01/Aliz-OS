@@ -34,6 +34,7 @@ export function compatReport(minSdk, targetSdk) {
     minLabel: min === null ? 'non détecté' : apiLabel(min),
     targetLabel: tgt === null ? 'non détecté' : apiLabel(tgt),
     supported,
+    minSupportedText: `Minimum supporté : Android 7 (API ${SUPPORTED_MIN_API})`,
     rangeText: `Android 7 (API ${SUPPORTED_MIN_API}) → ${apiLabel(LATEST_KNOWN_API)}`,
     verdict: !min ? '✅ Compatibilité non déclarée — support Android 7 → dernière version'
       : supported ? `✅ Supporté : minSdk ${apiLabel(min)} (≥ Android 7) — testé jusqu’à ${apiLabel(LATEST_KNOWN_API)}`

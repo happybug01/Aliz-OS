@@ -1,6 +1,6 @@
 import { createRoot, mkdir, writeFile } from './vfs.js';
 
-export const OS_VERSION = '1.12.0';
+export const OS_VERSION = '1.13.0';
 
 export function seedVfs(opts = {}) {
   const root = createRoot();

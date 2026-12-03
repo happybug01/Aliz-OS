@@ -1232,3 +1232,85 @@ test('apk v1.12.0 : parseUsesSdk (AXML binaire) + compatibilité Android 7 → d
   assert.equal(apk.SUPPORTED_MIN_API, 24);
   assert.ok(apk.LATEST_KNOWN_API >= 35);
 });
+
+// ---- v1.13.0 : analyse de binaires .exe/.dmg (jamais exécutés) + mention « Android 7 minimum supporté » ----
+import * as binfmt from '../src/core/binfmt.js';
+
+function buildFakePe() {
+  const b = new Uint8Array(0x280);
+  const dv = new DataView(b.buffer);
+  b[0] = 0x4d; b[1] = 0x5a; // MZ
+  dv.setUint32(0x3c, 0x40, true); // e_lfanew
+  dv.setUint32(0x40, 0x00004550, true); // PE\0\0
+  dv.setUint16(0x44, 0x8664, true); // machine x64
+  dv.setUint16(0x46, 1, true); // 1 section
+  dv.setUint16(0x54, 0xf0, true); // optSize
+  dv.setUint16(0x56, 0x2022, true); // characteristics
+  const opt = 0x58;
+  dv.setUint16(opt, 0x20b, true); // PE32+
+  dv.setUint16(opt + 68, 2, true); // subsystem GUI
+  dv.setUint32(opt + 108, 16, true); // numDirs
+  const dirs = opt + 112;
+  dv.setUint32(dirs + 8, 0x1000, true); // import dir RVA
+  dv.setUint32(dirs + 12, 40, true);
+  const sec = opt + 0xf0; // 0x148
+  b.set(new TextEncoder().encode('.text'), sec);
+  dv.setUint32(sec + 8, 0x200, true); dv.setUint32(sec + 12, 0x1000, true);
+  dv.setUint32(sec + 16, 0x200, true); dv.setUint32(sec + 20, 0x200, true);
+  // import descriptor @0x200 (rva 0x1000)
+  dv.setUint32(0x200 + 12, 0x1020, true); // name rva
+  dv.setUint32(0x200 + 16, 0x1040, true); // first thunk
+  b.set(new TextEncoder().encode('WININET.dll\0'), 0x220);
+  dv.setUint32(0x240, 0x1060, true); dv.setUint32(0x244, 0, true); // thunk u64 = 0x1060
+  b.set(new TextEncoder().encode('\0\0URLDownloadToFile\0'), 0x260);
+  b.set(new TextEncoder().encode('http://evil.example/payload'), 0x100); // URL en clair (dans l'overlay-ish)
+  return b;
+}
+
+test('binfmt : detectFormat + analyzePe (arch, DLL réseau, API dangereuse, score)', () => {
+  const pe = buildFakePe();
+  assert.equal(binfmt.detectFormat('prog.exe', pe), 'pe');
+  assert.equal(binfmt.detectFormat('x.bin', pe), 'pe', 'détection par magic MZ');
+  const r = binfmt.analyzePe(pe);
+  assert.equal(r.arch, 'x64 (64 bits)');
+  assert.equal(r.subsystem, 'GUI (fenêtré)');
+  assert.ok(r.dlls.includes('wininet.dll'), 'DLL réseau détectée');
+  assert.ok(r.imports.includes('URLDownloadToFile'), 'API dangereuse détectée');
+  assert.ok(r.findings.some((f) => f.severity === 'high' && /réseau/.test(f.msg)));
+  assert.ok(r.findings.some((f) => /URL intégrées/.test(f.msg) && /evil\.example/.test(f.msg)));
+  assert.ok(r.score < 50, 'score fortement pénalisé (2 high + medium)');
+  assert.equal(r.level, 'danger', '2 signalements high -> danger');
+  const rep = binfmt.analyzeBinary('prog.exe', pe);
+  assert.equal(rep.runnable, false);
+  assert.ok(/Non exécutable/.test(rep.verdict));
+});
+
+test('binfmt : analyzeDmg (trailer koly, plist, Mach-O) + formats divers', () => {
+  const plist = '<?xml version="1.0"?><plist><dict><key>CFBundleName</key><string>MonAppMac</string><key>CFBundleIdentifier</key><string>com.demo.monappmac</string></dict></plist>';
+  const content = new TextEncoder().encode('data du dmg... ' + plist + ' ...');
+  const macho = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 1, 2, 3, 4]); // Mach-O 64
+  const trailer = new Uint8Array(512);
+  trailer.set(new TextEncoder().encode('koly'), 0);
+  const dmg = new Uint8Array(content.length + macho.length + 512);
+  dmg.set(content, 0); dmg.set(macho, content.length); dmg.set(trailer, content.length + macho.length);
+  assert.equal(binfmt.detectFormat('app.dmg', dmg), 'dmg');
+  assert.equal(binfmt.detectFormat('x.bin', dmg), 'dmg', 'détection par trailer koly');
+  const r = binfmt.analyzeDmg(dmg, 'app.dmg');
+  assert.equal(r.hasKoly, true);
+  assert.equal(r.name, 'MonAppMac');
+  assert.equal(r.machoCount, 1);
+  assert.ok(r.findings.some((f) => /Mach-O/.test(f.msg)));
+  assert.equal(r.level, 'warning', '1 seul high (Mach-O) -> score 75 -> warning');
+  // autres formats
+  assert.equal(binfmt.detectFormat('a.msi', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1])), 'msi');
+  assert.equal(binfmt.detectFormat('a', new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2])), 'elf');
+  assert.equal(binfmt.detectFormat('classes.dex', new TextEncoder().encode('dex\n035\0')), 'dex');
+  const rep = binfmt.analyzeBinary('a.msi', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])).runnable;
+  assert.equal(rep, false);
+});
+
+test('apk : mention explicite « Minimum supporté : Android 7 (API 24) »', () => {
+  const c = apk.compatReport(24, 35);
+  assert.ok(/Minimum supporté : Android 7 \(API 24\)/.test(c.minSupportedText));
+  assert.ok(/Android 7/.test(c.rangeText) && /Android 16/.test(c.rangeText));
+});

@@ -8,6 +8,7 @@ import { loadStoreState, saveStoreState, install, isInstalled, categories } from
 import { downloadTextFile } from '../ui/saveui.js';
 import { scanAppCode, levelLabel, levelClass, LEVELS, isVerifiedScan, computeScore } from '../core/security.js';
 import { parseApk, buildHybridAppCode, PERMISSION_RISKS } from '../core/apk.js';
+import { analyzeBinary, detectFormat, BINARY_EXTENSIONS } from '../core/binfmt.js';
 import { mkdir, writeFile } from '../core/vfs.js';
 
 // ---- Modèles d'apps (pas de backticks imbriqués : concaténation) ----
@@ -112,7 +113,7 @@ export function mount(body, winCtx) {
       <select class="fx-input dev-tpl" title="Partir d’un modèle"></select>
       <button class="fe-btn dev-pv-toggle" title="Afficher/masquer l’aperçu en direct">👁 Aperçu</button>
       <button class="fe-btn dev-import" title="Importer un paquet .alizapp.json ou un .apk/.zip">📥 Importer</button>
-      <input type="file" class="dev-file" accept=".json,.alizapp.json,.apk,.zip,application/json,application/zip,application/vnd.android.package-archive" hidden>
+      <input type="file" class="dev-file" accept=".json,.alizapp.json,.apk,.zip,.exe,.dll,.sys,.dmg,.msi,application/json,application/zip,application/vnd.android.package-archive,application/x-msdownload,application/x-apple-diskimage" hidden>
       <span class="fx-spacer"></span>
       <span class="fx-muted">publiez vos apps dans le Store 🛍️</span>
     </div>
@@ -426,7 +427,7 @@ export function mount(body, winCtx) {
       <div class="dev-scan-head"><b>📦 Analyse de « ${filename} »</b>${typeBadge}</div>
       <div class="fx-muted">paquet : ${report.package || 'inconnu'} · version : ${report.version || '?'} · ${report.fileCount} fichiers${report.hasDex ? ' · classes.dex présent' : ''}</div>
       <div class="dev-scan-head"><span>🤖 Compatibilité : <b>${compat.rangeText}</b></span>${compat.supported ? '<span class="sec-badge sec-safe">✅ supporté</span>' : '<span class="sec-badge sec-warn">⚠️ très ancien</span>'}</div>
-      <div class="fx-muted">minSdk : ${compat.minLabel} · targetSdk : ${compat.targetLabel} — ${compat.verdict}</div>
+      <div class="fx-muted"><b>Minimum supporté : Android 7 (API 24)</b> · minSdk : ${compat.minLabel} · targetSdk : ${compat.targetLabel} — ${compat.verdict}</div>
       <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(report.permAnalysis.level)}" style="width:${report.permAnalysis.score}%"></div></div>
       <div><b>Permissions (${report.permissions.length}) — score ${report.permAnalysis.score}/100 :</b></div>
       <div class="dev-scan-findings">${permRows}</div>
@@ -508,6 +509,48 @@ export function mount(body, winCtx) {
     }
   }
 
+  // ---- binaires Windows/macOS (.exe/.dmg/…) : analyse, jamais exécutés ----
+  const KIND_BADGES = {
+    pe: '🪟 exécutable Windows (PE)', dmg: '🍎 image disque macOS (DMG)', msi: '🪟 installateur MSI',
+    macho: '🍎 binaire Mach-O', elf: '🐧 binaire ELF Linux', dex: '🤖 bytecode dex', unknown: '❓ format inconnu'
+  };
+  async function importBinaryFile(f) {
+    clearError();
+    let report;
+    try {
+      report = analyzeBinary(f.name, new Uint8Array(await f.arrayBuffer()));
+    } catch (e) {
+      showError('Lecture impossible : ' + (e.message || e));
+      winCtx.notify('Analyse impossible : ' + (e.message || e), 'error');
+      return;
+    }
+    // panneau de rapport (réutilise la zone rapport APK)
+    apkReportEl.hidden = false;
+    const badge = KIND_BADGES[report.kind] || KIND_BADGES[report.format] || KIND_BADGES.unknown;
+    const fields = [];
+    if (report.arch) fields.push(`architecture : ${report.arch}`);
+    if (report.subsystem) fields.push(`sous-système : ${report.subsystem}`);
+    if (report.isDotNet) fields.push('assemblage .NET (IL)');
+    if (report.packer) fields.push(`⚠️ packé : ${report.packer}`);
+    if (report.dllCount !== undefined) fields.push(`${report.dllCount} DLL importée(s)${report.dlls?.length ? ' : ' + report.dlls.slice(0, 8).join(', ') : ''}`);
+    if (report.imports?.length) fields.push(`API importées : ${report.imports.slice(0, 10).join(', ')}`);
+    if (report.overlay) fields.push(`${report.overlay} o d’overlay`);
+    if (report.name && report.kind === 'dmg') fields.push(`nom : ${report.name}`);
+    if (report.machoCount) fields.push(`${report.machoCount} binaire(s) Mach-O embarqué(s)`);
+    if (report.appBundles?.length) fields.push(`bundles .app : ${report.appBundles.join(', ')}`);
+    if (report.compressed) fields.push('image compressée (UDZO/adc)');
+    fields.push(`taille : ${(report.size / 1024).toFixed(1)} Ko`);
+    apkReportEl.innerHTML = `
+      <div class="dev-scan-head"><b>🖥 Analyse de « ${f.name} »</b><span class="sec-badge sec-danger">${badge} — ❌ non exécutable</span></div>
+      <div class="fx-muted">${fields.join(' · ')}</div>
+      <div class="dev-scan-bar"><div class="dev-scan-bar-fill ${levelClass(report.level)}" style="width:${report.score}%"></div></div>
+      <div><b>Score de risque : ${report.score}/100 — ${levelLabel(report.level)}</b></div>
+      <div class="dev-scan-findings">${(report.findings || []).map((x) => `<div class="dev-scan-finding sev-${x.severity}">${x.msg}</div>`).join('') || '<div class="fx-muted">Aucun signalement.</div>'}</div>
+      <div class="fx-muted">${report.verdict}</div>
+    `;
+    winCtx.notify(`🖥 « ${f.name} » analysé : binaire ${report.format.toUpperCase()} non exécutable dans un navigateur — voir le rapport`, 'info', 8000);
+  }
+
   root.querySelector('.dev-import').addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
@@ -515,6 +558,10 @@ export function mount(body, winCtx) {
     if (!f) return;
     if (/\.(apk|zip)$/i.test(f.name)) {
       importApkFile(f);
+      return;
+    }
+    if (BINARY_EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext)) || /\.(exe|dmg|msi|dll|sys)$/i.test(f.name)) {
+      importBinaryFile(f);
       return;
     }
     const reader = new FileReader();
