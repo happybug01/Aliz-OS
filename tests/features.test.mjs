@@ -575,3 +575,161 @@ test('audio/images : extensions, durée, listes', () => {
   assert.ok(images.isDataUrlImage('data:image/png;base64,xxx'));
   assert.ok(!images.isDataUrlImage('data:text/plain,xxx'));
 });
+
+import { APPS } from '../src/core/apps.js';
+import * as store from '../src/core/store.js';
+import * as colors from '../src/core/colors.js';
+import * as rnd from '../src/core/random.js';
+import * as textstats from '../src/core/textstats.js';
+import * as gradient from '../src/core/gradient.js';
+import * as ruler from '../src/core/ruler.js';
+import * as sysinfo from '../src/core/sysinfo.js';
+import * as imgresize from '../src/core/imgresize.js';
+
+test('store : catalogue, état par défaut, install/désinstall, protection cœur, recherche, catégories', () => {
+  assert.equal(APPS.length, 41);
+  assert.ok(APPS.some((a) => a.id === 'store' && a.desktop === true), 'le Store est préinstallé et sur le bureau');
+  const storeOnly = APPS.filter((a) => a.preinstalled === false).map((a) => a.id);
+  assert.deepEqual([...storeOnly].sort(), ['clipboard', 'colors', 'gradient', 'imgresize', 'random', 'ruler', 'sysinfo', 'textstats']);
+  const def = store.defaultInstalled(APPS);
+  assert.equal(def.length, 33);
+  assert.ok(!def.includes('colors'));
+  let st = store.sanitizeStoreState(null, APPS);
+  assert.equal(st.installed.length, 33, 'état par défaut = préinstallées');
+  st = store.install(st, 'colors', APPS);
+  assert.ok(store.isInstalled(st, 'colors'));
+  st = store.uninstall(st, 'colors', APPS);
+  assert.ok(!store.isInstalled(st, 'colors'));
+  assert.throws(() => store.uninstall(st, 'settings', APPS), /système/);
+  assert.throws(() => store.install(st, 'inconnu', APPS), /inconnue/);
+  assert.equal(store.canUninstall('g2048'), true);
+  assert.equal(store.canUninstall('store'), false);
+  // sanitize : entrée sale -> repli propre, cœur toujours présent
+  const dirty = store.sanitizeStoreState({ installed: ['colors', 'bidon', 'settings'] }, APPS);
+  assert.ok(dirty.installed.includes('colors') && !dirty.installed.includes('bidon'));
+  assert.ok(dirty.installed.includes('files') && dirty.installed.includes('store'), 'cœur forcé');
+  // recherche + catégories
+  assert.ok(store.searchCatalog(APPS, 'météo')[0].id === 'weather');
+  assert.ok(store.searchCatalog(APPS, 'jeu').length >= 3);
+  assert.ok(store.categories(APPS).includes('Jeux'));
+  assert.ok(store.byCategory(APPS, 'Jeux').every((a) => a.category === 'Jeux'));
+  assert.equal(store.byCategory(APPS, 'Tous').length, 41);
+  assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 8);
+  assert.ok(store.featured(APPS).length >= 3);
+  // persistance VFS
+  const root = createRoot();
+  store.saveStoreState(root, st, APPS);
+  const loaded = store.loadStoreState(root, APPS);
+  assert.deepEqual(loaded.installed.sort(), st.installed.sort());
+  assert.equal(store.visibleApps(root, APPS).length, 33);
+});
+
+test('colors : hex↔rgb↔hsl, contraste WCAG, meilleure couleur de texte', () => {
+  assert.deepEqual(colors.hexToRgb('#7c6cff'), { r: 124, g: 108, b: 255 });
+  assert.deepEqual(colors.hexToRgb('#fff'), { r: 255, g: 255, b: 255 });
+  assert.equal(colors.rgbToHex(124, 108, 255), '#7c6cff');
+  assert.throws(() => colors.hexToRgb('zzz'));
+  const hsl = colors.rgbToHsl(255, 0, 0);
+  assert.deepEqual(hsl, { h: 0, s: 100, l: 50 });
+  const back = colors.hslToRgb(0, 100, 50);
+  assert.deepEqual(back, { r: 255, g: 0, b: 0 });
+  const hsl2 = colors.rgbToHsl(124, 108, 255);
+  const back2 = colors.hslToRgb(hsl2.h, hsl2.s, hsl2.l);
+  assert.ok(Math.abs(back2.r - 124) <= 1 && Math.abs(back2.g - 108) <= 1 && Math.abs(back2.b - 255) <= 1, 'aller-retour hsl≈rgb');
+  const ratio = colors.contrastRatio('#000000', '#ffffff');
+  assert.ok(Math.abs(ratio - 21) < 0.01, 'noir/blanc = 21:1');
+  assert.equal(colors.wcagLabel(21), 'AAA');
+  assert.equal(colors.wcagLabel(5), 'AA');
+  assert.equal(colors.wcagLabel(3.5), 'AA grand texte');
+  assert.equal(colors.bestTextColor('#000000'), '#ffffff');
+  assert.equal(colors.bestTextColor('#ffffff'), '#000000');
+  assert.ok(colors.SWATCHES.length >= 12);
+});
+
+test('random : seed déterministe, dés, intervalle, shuffle, tirage, liste', () => {
+  let s = 123;
+  const rng = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  assert.equal(rnd.coin(rng), 'Pile');
+  assert.equal(rnd.roll(6, () => 0), 1);
+  assert.equal(rnd.roll(6, () => 0.999), 6);
+  assert.throws(() => rnd.roll(1));
+  assert.equal(rnd.randInt(5, 5, rng), 5);
+  assert.throws(() => rnd.randInt(10, 2));
+  const many = rnd.rollMany(5, 20, rng);
+  assert.equal(many.length, 5);
+  assert.ok(many.every((v) => v >= 1 && v <= 20));
+  const sh = rnd.shuffle([1, 2, 3, 4, 5], () => 0.5);
+  assert.deepEqual([...sh].sort(), [1, 2, 3, 4, 5], 'shuffle = permutation');
+  assert.equal(rnd.pick(['a', 'b'], () => 0.99), 'b');
+  assert.throws(() => rnd.pick([]));
+  assert.deepEqual(rnd.parseList('a, b\nc; d '), ['a', 'b', 'c', 'd']);
+  assert.ok(rnd.DICE.includes(100));
+});
+
+test('textstats : comptages, lecture, top mots', () => {
+  const s = textstats.analyzeText('Bonjour le monde. Bonjour Aliz-OS !\n\nDeuxième paragraphe ici.');
+  assert.equal(s.words, 8);
+  assert.equal(s.sentences, 2 + 1);
+  assert.equal(s.lines, 3);
+  assert.equal(s.paragraphs, 2);
+  assert.equal(s.chars, 'Bonjour le monde. Bonjour Aliz-OS !\n\nDeuxième paragraphe ici.'.length);
+  assert.equal(s.topWords[0].word, 'bonjour');
+  assert.equal(s.topWords[0].count, 2);
+  assert.match(s.readingTimeLabel, /s|min/);
+  assert.deepEqual(textstats.analyzeText(''), { chars: 0, charsNoSpaces: 0, words: 0, sentences: 0, lines: 0, paragraphs: 0, readingTimeSec: 0, readingTimeLabel: '1 s', topWords: [] });
+});
+
+test('gradient : stops normalisés, CSS, interpolation', () => {
+  const css = gradient.buildLinearGradient([{ color: '#ff0000', pos: 100 }, { color: '#0000ff', pos: 0 }], 90);
+  assert.equal(css, 'linear-gradient(90deg, #0000ff 0%, #ff0000 100%)', 'tri par position');
+  assert.equal(gradient.buildLinearGradient([{ color: '#000', pos: 0 }, { color: '#fff', pos: 100 }], -90), 'linear-gradient(270deg, #000 0%, #fff 100%)');
+  assert.throws(() => gradient.buildLinearGradient([{ color: 'red', pos: 0 }, { color: '#fff', pos: 100 }]));
+  assert.throws(() => gradient.buildLinearGradient([{ color: '#000', pos: 0 }]));
+  const mid = gradient.mixHex('#000000', '#ffffff', 0.5);
+  assert.equal(mid, '#808080');
+  const prev = gradient.previewStops([{ color: '#000000', pos: 0 }, { color: '#ffffff', pos: 100 }], 4);
+  assert.equal(prev.length, 5);
+  assert.equal(prev[0].color, '#000000');
+  assert.equal(prev[4].color, '#ffffff');
+});
+
+test('ruler : graduations mineures/majeures', () => {
+  const t = ruler.rulerTicks(250, 10, 100);
+  assert.equal(t.length, 26);
+  assert.equal(t[0].major, true);
+  assert.equal(t[10].x, 100);
+  assert.equal(t[10].major, true);
+  assert.equal(t[10].label, '100');
+  assert.equal(t[5].major, false);
+  assert.equal(t[5].label, null);
+  assert.deepEqual(ruler.rulerTicks(0), []);
+});
+
+test('sysinfo : collecte + sanitize (mock navigator)', () => {
+  const info = sysinfo.collectSysInfo(
+    { userAgent: 'UA-test', platform: 'Linux', language: 'fr-FR', languages: ['fr-FR', 'en'], hardwareConcurrency: 8, deviceMemory: 8, onLine: true, cookieEnabled: true, maxTouchPoints: 0, screen: { width: 1920, height: 1080, colorDepth: 24 } },
+    { innerWidth: 1280, innerHeight: 800 }
+  );
+  assert.equal(info.userAgent, 'UA-test');
+  assert.equal(info.hardwareConcurrency, 8);
+  assert.equal(info.deviceMemoryGB, 8);
+  assert.equal(info.screen.w, 1920);
+  assert.equal(info.viewport.w, 1280);
+  assert.equal(info.online, true);
+  assert.equal(info.touch, false);
+  assert.match(info.webgl, /./);
+  const clean = sysinfo.sanitizeSysInfo({ userAgent: 'x'.repeat(500), hardwareConcurrency: 'abc', online: 'oui' });
+  assert.equal(clean.userAgent.length, 300);
+  assert.equal(clean.hardwareConcurrency, null);
+  assert.equal(clean.online, null);
+});
+
+test('imgresize : fit conservant les proportions, parsing taille', () => {
+  assert.deepEqual(imgresize.fitSize(1920, 1080, 800, 600), { w: 800, h: 450, scale: 800 / 1920 });
+  assert.deepEqual(imgresize.fitSize(100, 50, 800, 600), { w: 100, h: 50, scale: 1 }, 'pas d’agrandissement');
+  assert.deepEqual(imgresize.fitSize(1000, 1000, 500, 250), { w: 250, h: 250, scale: 0.25 });
+  assert.throws(() => imgresize.fitSize(0, 10, 100, 100));
+  assert.deepEqual(imgresize.parseSizeInput('800x600'), { w: 800, h: 600 });
+  assert.deepEqual(imgresize.parseSizeInput('800 X 600'), { w: 800, h: 600 });
+  assert.throws(() => imgresize.parseSizeInput('abc'));
+});

@@ -2,7 +2,8 @@ import { createWm, switchDesktop as wmSwitchDesktop, closeWindow as wmCloseWindo
 import { createSettings, setSetting as applySetting, getWallpaper, resolveTheme, detectDeviceMode, formatClock } from './core/settings.js';
 import { seedVfs, OS_VERSION } from './core/seed.js';
 import { exportSave, importSave, SaveError } from './core/save.js';
-import { getApp, isValidAppId, listApps } from './core/apps.js';
+import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
+import { loadStoreState, isInstalled } from './core/store.js';
 import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
 import { mountDesktop } from './ui/desktop.js';
@@ -234,9 +235,19 @@ async function start() {
   spotlight = mountSpotlight(ctx, app);
   windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
 
+  // appelé par le Store après install/désinstall
+  ctx.refreshApps = () => {
+    try { startmenu?.refresh(); } catch { /* noop */ }
+    try { desktop?.refresh(); } catch { /* noop */ }
+  };
+
   ctx.openApp = (appId, opts = {}) => {
     if (!isValidAppId(appId)) {
       toasts.notify(`Application inconnue : ${appId}`, 'error');
+      return null;
+    }
+    if (!isInstalled(loadStoreState(ctx.vfs, APPS), appId)) {
+      toasts.notify(`« ${getApp(appId).name} » n'est pas installée — ouvrez le Store 🛍️`, 'info', 6000);
       return null;
     }
     return windows.open(appId, opts);

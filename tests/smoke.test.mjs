@@ -136,10 +136,10 @@ test('régression menu Démarrer : la grille 2 colonnes ne déborde pas du panne
 test('régression stack overflow : buildWindow enregistre l\'élément AVANT le montage de l\'app', async () => {
   const src = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
   const buildBody = src.slice(src.indexOf('function buildWindow'));
-  const loaderCall = buildBody.indexOf('LOADERS[win.appId](');
+  const loaderCall = buildBody.indexOf('resolveLoader(win.appId)');
   const registerBefore = buildBody.indexOf('els.set(win.id, el)');
   assert.ok(registerBefore !== -1 && loaderCall !== -1 && registerBefore < loaderCall, 'els.set avant l\'appel du loader (évite la récursion infinie via setTitle→sync)');
-  assert.ok(/try\s*{[\s\S]*?LOADERS\[win\.appId\][\s\S]*?catch/.test(buildBody), 'loader protégé par try/catch');
+  assert.ok(/try\s*{[\s\S]*?loader\(body, winCtx[\s\S]*?catch/.test(buildBody), 'loader protégé par try/catch (résolution async incluse)');
   assert.ok(/wm\.closeWindow\(ctx\.wm, win\.id\)/.test(buildBody), 'fenêtre orpheline retirée si le montage plante');
   assert.ok(/if \(!el\) continue;/.test(src), 'sync saute une fenêtre dont le montage a échoué');
 });
@@ -247,14 +247,15 @@ test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async
     assert.equal(getApp(a.id).id, a.id);
     assert.equal(isValidAppId(a.id), true);
   }
-  assert.equal(listApps().length, APPS.length);
+  assert.equal(listApps().length, APPS.filter((a) => a.preinstalled !== false).length, 'listApps() = préinstallées');
+  assert.equal(listApps({ installed: ids }).length, APPS.length, 'listApps(état complet) = tout le catalogue');
   assert.ok(APPS.some((a) => a.desktop), 'au moins une icône bureau');
 });
 
-test('v1.5.2 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
+test('v1.6.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
   const { APPS, listApps } = await import('../src/core/apps.js');
   const NEW20 = ['todo', 'calendar', 'contacts', 'pomodoro', 'mdeditor', 'sheet', 'units', 'currency', 'devtools', 'passgen', 'vault', 'weather', 'news', 'worldclock', 'translator', 'audio', 'images', 'g2048', 'snake', 'hangman'];
-  assert.equal(APPS.length, 32, '12 anciennes + 20 nouvelles apps');
+  assert.equal(APPS.length, 41, '33 préinstallées + 8 dans le Store');
   for (const id of NEW20) {
     assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
   }
@@ -270,9 +271,9 @@ test('v1.5.2 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.5.2'), 'cache-bust v1.5.0');
+  assert.ok(idx.includes('v=1.6.0'), 'cache-bust v1.5.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.5.2'"));
+  assert.ok(seed.includes("OS_VERSION = '1.6.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);

@@ -33,6 +33,7 @@ import * as imagesApp from '../apps/images.js';
 import * as g2048App from '../apps/g2048.js';
 import * as snakeApp from '../apps/snake.js';
 import * as hangmanApp from '../apps/hangman.js';
+import * as storeApp from '../apps/store.js';
 
 const LOADERS = {
   files: filesApp.mount,
@@ -66,8 +67,17 @@ const LOADERS = {
   images: imagesApp.mount,
   g2048: g2048App.mount,
   snake: snakeApp.mount,
-  hangman: hangmanApp.mount
+  hangman: hangmanApp.mount,
+  store: storeApp.mount
 };
+
+// Charge à la demande les apps du Store (non préinstallées)
+async function resolveLoader(appId) {
+  if (LOADERS[appId]) return LOADERS[appId];
+  const mod = await import(`../apps/${appId}.js`);
+  LOADERS[appId] = mod.mount;
+  return mod.mount;
+}
 
 export function mountWindows(ctx, container, hooks = {}) {
   const layer = document.createElement('div');
@@ -181,17 +191,24 @@ export function mountWindows(ctx, container, hooks = {}) {
       close: () => api.close(win.id)
     };
     els.set(win.id, el);
-    let cleanup = null;
-    try {
-      cleanup = LOADERS[win.appId](body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
-    } catch (err) {
-      els.delete(win.id);
-      try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }
-      console.error(`[Aliz-OS] échec du montage de ${win.appId}:`, err);
-      if (ctx.notify) ctx.notify(`« ${app.name} » n'a pas pu démarrer : ${err.message}`, 'error');
-      return null;
-    }
-    mounts.set(win.id, { cleanup, appId: win.appId });
+    resolveLoader(win.appId)
+      .then((loader) => {
+        try {
+          const cleanup = loader(body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
+          mounts.set(win.id, { cleanup, appId: win.appId });
+        } catch (err) {
+          els.delete(win.id);
+          try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }
+          console.error(`[Aliz-OS] échec du montage de ${win.appId}:`, err);
+          if (ctx.notify) ctx.notify(`« ${app.name} » n'a pas pu démarrer : ${err.message}`, 'error');
+        }
+      })
+      .catch((err) => {
+        els.delete(win.id);
+        try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }
+        console.error(`[Aliz-OS] module introuvable pour ${win.appId}:`, err);
+        if (ctx.notify) ctx.notify(`Module de « ${app.name} » introuvable — réinstallez-la depuis le Store`, 'error');
+      });
     return el;
   }
 

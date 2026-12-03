@@ -1,4 +1,5 @@
-import { listDesktopApps } from '../core/apps.js';
+import { APPS, listDesktopApps } from '../core/apps.js';
+import { loadStoreState } from '../core/store.js';
 import { getWallpaper } from '../core/settings.js';
 import { writeFile, joinPath, mkdir } from '../core/vfs.js';
 import { readFileAsText } from './saveui.js';
@@ -28,7 +29,7 @@ export function mountDesktop(ctx, container) {
 
   function renderIcons() {
     icons.innerHTML = '';
-    for (const app of listDesktopApps()) {
+    for (const app of listDesktopApps(loadStoreState(ctx.vfs, APPS))) {
       const btn = document.createElement('button');
       btn.className = 'desktop-icon';
       btn.dataset.appId = app.id;

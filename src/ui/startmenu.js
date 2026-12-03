@@ -1,4 +1,5 @@
-import { listApps } from '../core/apps.js';
+import { APPS } from '../core/apps.js';
+import { visibleApps } from '../core/store.js';
 
 export function mountStartMenu(ctx, container) {
   const panel = document.createElement('div');
@@ -38,7 +39,7 @@ export function mountStartMenu(ctx, container) {
   function renderGrid(filter = '') {
     grid.innerHTML = '';
     const q = filter.trim().toLowerCase();
-    for (const app of listApps()) {
+    for (const app of visibleApps(ctx.vfs, APPS)) {
       if (q && !`${app.name} ${app.hint}`.toLowerCase().includes(q)) continue;
       const btn = document.createElement('button');
       btn.className = 'startmenu-app';
@@ -122,6 +123,9 @@ export function mountStartMenu(ctx, container) {
       else close();
     },
     isOpen: () => !panel.hidden,
-    refresh: renderUser
+    refresh() {
+      renderUser();
+      renderGrid(search.value);
+    }
   };
 }
