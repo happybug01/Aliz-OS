@@ -130,7 +130,7 @@ export function mount(body, winCtx) {
 
   app.addEventListener('pointerdown', () => input.focus());
 
-  print('AlizéOS — terminal v1. Tapez « help » pour la liste des commandes.', 'term-dim');
+  print('AlizeOS — terminal v1. Tapez « help » pour la liste des commandes.', 'term-dim');
   refreshPrompt();
   setTimeout(() => input.focus(), 50);
 

@@ -83,7 +83,7 @@ test('listes de thèmes / fonds / accents cohérentes', () => {
     assert.equal(getWallpaper(w.id).id, w.id);
   }
   assert.equal(getWallpaper('inconnu').id, WALLPAPERS[0].id);
-  assert.equal(DEFAULT_SETTINGS.blockedMode, 'reader', 'sites bloqués → lecteur DANS l\'OS par défaut (on ne quitte pas AlizéOS)');
+  assert.equal(DEFAULT_SETTINGS.blockedMode, 'reader', 'sites bloqués → lecteur DANS l\'OS par défaut (on ne quitte pas AlizeOS)');
   assert.equal(sanitizeSettings({ blockedMode: 'tab' }).blockedMode, 'tab');
   assert.equal(sanitizeSettings({ blockedMode: 'fluo' }).blockedMode, 'reader', 'valeur invalide → défaut');
   assert.ok(isValidBlockedMode('ask') && !isValidBlockedMode('x'));

@@ -68,7 +68,7 @@ export function importSave(json) {
     throw new SaveError('FORMAT_INVALIDE', 'Format de sauvegarde invalide');
   }
   if (data.app !== SAVE_APP_ID) {
-    throw new SaveError('MAUVAISE_APP', `Ce fichier n'est pas une sauvegarde AlizéOS (app: ${String(data.app)})`);
+    throw new SaveError('MAUVAISE_APP', `Ce fichier n'est pas une sauvegarde AlizeOS (app: ${String(data.app)})`);
   }
   if (typeof data.version !== 'number' || !Number.isInteger(data.version) || data.version < 1) {
     throw new SaveError('VERSION_INVALIDE', 'Version de sauvegarde invalide');

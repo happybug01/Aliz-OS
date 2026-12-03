@@ -78,7 +78,7 @@ test('ls -l et ls <chemin> absolu', () => {
 
 test('cat, echo avec redirection, touch, mkdir, rm, stat', () => {
   const { ctx } = makeCtx();
-  assert.match(runCommand('cat /Documents/Bienvenue.txt', ctx).out, /Bienvenue dans AlizéOS/);
+  assert.match(runCommand('cat /Documents/Bienvenue.txt', ctx).out, /Bienvenue dans AlizeOS/);
   runCommand('cd /Documents', ctx);
   runCommand('echo hello world > hello.txt', ctx);
   assert.equal(readFile(ctx.vfs, '/Documents/hello.txt'), 'hello world\n');
@@ -119,7 +119,7 @@ test('commandes d\'app : open, whoami, date, version, about, clear, help', () =>
   assert.equal(runCommand('whoami', ctx).out, 'Alice');
   assert.match(runCommand('date', ctx).out, /2026/);
   assert.match(runCommand('version', ctx).out, /v\d+\.\d+\.\d+/);
-  assert.match(runCommand('about', ctx).out, /AlizéOS/);
+  assert.match(runCommand('about', ctx).out, /AlizeOS/);
   assert.equal(runCommand('clear', ctx).clear, true);
   const help = runCommand('help', ctx).out;
   for (const c of listCommands()) assert.ok(help.includes(c), c);

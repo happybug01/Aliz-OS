@@ -187,7 +187,7 @@ export function mountWindows(ctx, container, hooks = {}) {
     } catch (err) {
       els.delete(win.id);
       try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }
-      console.error(`[AlizéOS] échec du montage de ${win.appId}:`, err);
+      console.error(`[AlizeOS] échec du montage de ${win.appId}:`, err);
       if (ctx.notify) ctx.notify(`« ${app.name} » n'a pas pu démarrer : ${err.message}`, 'error');
       return null;
     }

@@ -14,7 +14,7 @@ export const THEMES = [
 ];
 
 export const WALLPAPERS = [
-  { id: 'alize', label: 'Alizé', className: 'wp-alize' },
+  { id: 'alize', label: 'Alize', className: 'wp-alize' },
   { id: 'sunset', label: 'Coucher de soleil', className: 'wp-sunset' },
   { id: 'ocean', label: 'Océan', className: 'wp-ocean' },
   { id: 'forest', label: 'Forêt', className: 'wp-forest' },

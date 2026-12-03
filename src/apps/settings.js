@@ -30,7 +30,7 @@ export function mount(body, winCtx) {
       <section class="st-panel" data-panel="navigateur" hidden>
         <h2>Navigateur</h2>
         <div class="st-field"><span>Sites bloqués (X-Frame-Options)</span><div class="st-segmented st-blockedmode"></div></div>
-        <p class="st-hint">Google, YouTube, GitHub, Facebook… interdisent l'affichage dans un cadre. <strong>Lecteur dans l'OS</strong> (recommandé) : le contenu du site est lu via un lecteur externe (r.jina.ai) et affiché <strong>dans AlizéOS</strong>, vous ne quittez jamais le système. <strong>Nouvel onglet</strong> : le site s'ouvre dans un vrai onglet de votre navigateur. <strong>Demander</strong> : choix à chaque fois.</p>
+        <p class="st-hint">Google, YouTube, GitHub, Facebook… interdisent l'affichage dans un cadre. <strong>Lecteur dans l'OS</strong> (recommandé) : le contenu du site est lu via un lecteur externe (r.jina.ai) et affiché <strong>dans AlizeOS</strong>, vous ne quittez jamais le système. <strong>Nouvel onglet</strong> : le site s'ouvre dans un vrai onglet de votre navigateur. <strong>Demander</strong> : choix à chaque fois.</p>
         <div class="st-field"><span>Moteur de recherche</span><span>Bing (affichable en cadre)</span></div>
         <div class="st-field"><span>Favoris</span><span>bouton ☆ dans la barre d'adresse du Navigateur</span></div>
       </section>
@@ -51,7 +51,7 @@ export function mount(body, winCtx) {
       </section>
       <section class="st-panel" data-panel="apparence" hidden>
         <h2>Apparence</h2>
-        <div class="st-field"><span>Thème <span class="st-hint">(sombre forcé — AlizéOS est conçu pour le sombre)</span></span><div class="st-segmented st-themes"></div></div>
+        <div class="st-field"><span>Thème <span class="st-hint">(sombre forcé — AlizeOS est conçu pour le sombre)</span></span><div class="st-segmented st-themes"></div></div>
         <div class="st-field"><span>Fond d'écran</span><div class="st-wallpapers"></div></div>
         <div class="st-field"><span>Couleur d'accent</span><div class="st-accents"></div></div>
         <div class="st-field"><span>Zoom de l'interface</span><div class="st-segmented st-scales"></div></div>
@@ -77,13 +77,13 @@ export function mount(body, winCtx) {
         <div class="st-field"><span>Espace utilisé (disque virtuel)</span><span class="st-usage">—</span></div>
         <div class="st-danger-zone">
           <h3>Zone dangereuse</h3>
-          <button class="st-btn danger st-reset">🗑️ Réinitialiser AlizéOS</button>
+          <button class="st-btn danger st-reset">🗑️ Réinitialiser AlizeOS</button>
           <p class="st-hint">Efface la sauvegarde automatique de ce navigateur et recharge un système neuf. Pensez à télécharger votre sauvegarde avant !</p>
         </div>
       </section>
       <section class="st-panel" data-panel="systeme" hidden>
         <h2>Système</h2>
-        <div class="st-field"><span>Version</span><span>AlizéOS v${OS_VERSION}</span></div>
+        <div class="st-field"><span>Version</span><span>AlizeOS v${OS_VERSION}</span></div>
         <div class="st-field"><span>Format de sauvegarde</span><span>v1 (.alizeos.json)</span></div>
         <div class="st-field"><span>Fichiers / dossiers</span><span class="st-counts">—</span></div>
         <div class="st-field"><span>Navigateur</span><span class="st-browser"></span></div>
@@ -282,7 +282,7 @@ export function mount(body, winCtx) {
   });
 
   app.querySelector('.st-reset').addEventListener('click', () => {
-    if (!window.confirm('Réinitialiser AlizéOS ? La sauvegarde automatique de ce navigateur sera effacée.')) return;
+    if (!window.confirm('Réinitialiser AlizeOS ? La sauvegarde automatique de ce navigateur sera effacée.')) return;
     if (!window.confirm('Vraiment tout effacer ? (Téléchargez d\'abord votre sauvegarde si besoin.)')) return;
     winCtx.resetSession();
   });

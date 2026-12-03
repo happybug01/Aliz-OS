@@ -1,14 +1,14 @@
-# ✦ AlizéOS
+# ✦ AlizeOS
 
-**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer AlizéOS en ligne**](https://happybug01.github.io/Aliz-OS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
+**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer AlizeOS en ligne**](https://happybug01.github.io/AlizeOS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
 
-> **Ce n'est pas une maquette d'interface.** AlizéOS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
+> **Ce n'est pas une maquette d'interface.** AlizeOS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
 Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
-1. Ouvrir **https://happybug01.github.io/Aliz-OS/**
+1. Ouvrir **https://happybug01.github.io/AlizeOS/**
 
 (Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 
@@ -109,7 +109,7 @@ styles/               thèmes, bureau, fenêtres, apps, version mobile (CSS pur)
 src/core/             logique PURE (aucun DOM) → testée sous Node (18 modules)
 src/ui/               DOM : boot/lock, bureau, barre des tâches, menu, fenêtres, toasts,
                       spotlight, menu contextuel, sauvegarde
-src/apps/             12 applications
+src/apps/             32 applications
 src/main.js           amorçage : détection PC/mobile, raccourcis globaux, câblage
 scripts/serve.mjs     serveur statique 127.0.0.1 uniquement
 .github/workflows/    déploiement auto GitHub Pages

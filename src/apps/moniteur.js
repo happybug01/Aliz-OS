@@ -11,7 +11,7 @@ export function mount(body, winCtx) {
   app.innerHTML = `
     <div class="mo-head"><h2>📊 Moniteur d'activité</h2><button class="fe-btn mo-refresh">↻ Actualiser</button></div>
     <div class="mo-grid">
-      <div class="mo-card"><span class="mo-label">Système</span><span class="mo-value">AlizéOS ${OS_VERSION}</span></div>
+      <div class="mo-card"><span class="mo-label">Système</span><span class="mo-value">AlizeOS ${OS_VERSION}</span></div>
       <div class="mo-card"><span class="mo-label">Mode d'affichage</span><span class="mo-value" data-mo="device"></span></div>
       <div class="mo-card"><span class="mo-label">Thème</span><span class="mo-value" data-mo="theme"></span></div>
       <div class="mo-card"><span class="mo-label">Zoom interface</span><span class="mo-value" data-mo="scale"></span></div>
