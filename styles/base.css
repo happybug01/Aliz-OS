@@ -543,3 +543,10 @@ body.mobile .lock-pin {
 .lock-remote-status { min-height: 1.2em; font-size: 11.5px; text-align: center; word-break: break-word; }
 body.mobile .lock-remote { width: 94vw; max-height: 82vh; overflow: auto; }
 body.mobile .lock-remote-btn { bottom: 9%; font-size: 11.5px; max-width: 92vw; }
+
+/* v1.17.0 — modale de connexion distante simplifiée (champ code unique + options avancées) */
+.lock-remote .lr-adv { font-size: 11.5px; color: var(--text-dim); display: flex; flex-direction: column; gap: 7px; }
+.lock-remote .lr-adv summary { cursor: pointer; }
+.lock-remote .lr-adv[open] summary { margin-bottom: 2px; color: var(--text); }
+.lock-remote .lr-adv input { margin-top: 2px; }
+.lock-remote input.lr-code { border-color: var(--accent); }

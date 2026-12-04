@@ -7,7 +7,7 @@ import { OS_VERSION } from '../core/seed.js';
 import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
 import * as accounts from '../core/accounts.js';
 import { exportSave } from '../core/save.js';
-import { remoteLogin, remotePush, remotePullMeta, encryptSave, decryptSave, isEncryptedPayload } from '../core/remote.js';
+import { remoteLogin, remotePush, remotePullMeta, encryptSave, decryptSave, isEncryptedPayload, encodePairing } from '../core/remote.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -106,8 +106,11 @@ export function mount(body, winCtx) {
           <button class="st-btn primary st-gh-push">💾 Envoyer ma sauvegarde sur GitHub</button>
           <button class="st-btn st-gh-pull">📥 Récupérer depuis GitHub</button>
           <button class="st-btn st-gh-find">🔍 Détecter mon gist</button>
+          <button class="st-btn st-gh-pair">🔗 Code de pairage</button>
         </div>
         <div class="st-gh-status st-hint"></div>
+        <div class="st-pair-row" hidden><input class="st-gh-pair-out" type="text" readonly /><button class="st-btn st-gh-pair-copy">📋 Copier</button></div>
+        <p class="st-hint">Le <b>code de pairage</b> <code>ALIZ1.…</code> contient tout (gist + mot de passe + token si mémorisé) : collez-le sur un autre appareil à l'écran de verrouillage (🌐) pour vous connecter en une fois.</p>
         <p class="st-hint">⚠️ Le token sert uniquement à appeler <code>api.github.com</code> (jamais envoyé ailleurs). Le gist créé est <b>privé</b>. Si vous indiquez un mot de passe, le contenu du gist est <b>chiffré AES-GCM</b> (illisible même pour GitHub). Sans compte, la sauvegarde portable <code>.alizeos.json</code> (onglet Sauvegarde) fait le même travail manuellement.</p>
         <h3>☁️ Synchronisation multi-appareils de CE compte</h3>
         <div class="st-remote-box"></div>
@@ -354,8 +357,33 @@ export function mount(body, winCtx) {
         <button class="st-btn st-rsync-pull">⬇️ Récupérer la version distante</button>
         <button class="st-btn danger st-rsync-detach">Détacher la synchro</button>
       </div>
+      <div class="st-actions">
+        <button class="st-btn st-pair-code">🔗 Mon code de pairage (autre appareil)</button>
+      </div>
+      <div class="st-pair-row" hidden><input class="st-pair-out" type="text" readonly /><button class="st-btn st-pair-copy">📋 Copier</button></div>
       <div class="st-remote-status st-hint"></div>
     `;
+    box.querySelector('.st-pair-code').addEventListener('click', () => {
+      try {
+        const code = encodePairing({ gistId: r.gistId, password: r.pw || app.querySelector('.st-gh-pw').value, token: r.token || '', name: cur.name });
+        box.querySelector('.st-pair-row').hidden = false;
+        box.querySelector('.st-pair-out').value = code;
+        setSt('✅ Code de pairage généré — collez-le sur l\u2019autre appareil à l\u2019écran de verrouillage (bouton 🌐).' + (r.token ? '' : ' (sans token : lecture seule sur l\u2019autre appareil)'), true);
+      } catch (e) {
+        setSt('❌ ' + e.message, false);
+      }
+    });
+    box.querySelector('.st-pair-copy').addEventListener('click', async () => {
+      const inp = box.querySelector('.st-pair-out');
+      inp.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(inp.value);
+        else document.execCommand('copy');
+        setSt('✅ Code copié dans le presse-papiers.', true);
+      } catch {
+        setSt('Sélectionnez le code et copiez-le (Ctrl+C).');
+      }
+    });
     const statusEl = box.querySelector('.st-remote-status');
     const setSt = (txt, ok) => { statusEl.textContent = txt; statusEl.style.color = ok === true ? '#4ade80' : ok === false ? '#ff8fa3' : ''; };
     const remoteNow = () => (accounts.getCurrentAccount() || {}).remote;
@@ -515,6 +543,37 @@ export function mount(body, winCtx) {
       setTimeout(() => location.reload(), 900);
     } catch (e) {
       ghStatusSet('❌ ' + e.message, false);
+    }
+  });
+
+  // code de pairage à partir des champs de la section Gist manuelle
+  const pairRow = app.querySelector('.st-pair-row');
+  app.querySelector('.st-gh-pair').addEventListener('click', () => {
+    try {
+      const gistId = app.querySelector('.st-gh-gist').textContent.match(/^[a-f0-9]{20,}$/) ? app.querySelector('.st-gh-gist').textContent.trim() : '';
+      if (!gistId) { ghStatusSet('❌ Détectez d\u2019abord le gist (🔍) ou envoyez la sauvegarde une fois.', false); return; }
+      const code = encodePairing({
+        gistId,
+        password: app.querySelector('.st-gh-pw').value,
+        token: ghToken(),
+        name: winCtx.account ? winCtx.account.name : ''
+      });
+      pairRow.hidden = false;
+      app.querySelector('.st-gh-pair-out').value = code;
+      ghStatusSet('✅ Code de pairage généré — collez-le sur l\u2019autre appareil (écran de verrouillage 🌐).', true);
+    } catch (e) {
+      ghStatusSet('❌ ' + e.message, false);
+    }
+  });
+  app.querySelector('.st-gh-pair-copy').addEventListener('click', async () => {
+    const inp = app.querySelector('.st-gh-pair-out');
+    inp.select();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(inp.value);
+      else document.execCommand('copy');
+      ghStatusSet('✅ Code copié dans le presse-papiers.', true);
+    } catch {
+      ghStatusSet('Sélectionnez le code et copiez-le (Ctrl+C).');
     }
   });
 

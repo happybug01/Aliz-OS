@@ -530,3 +530,7 @@ textarea.fx-input { resize: vertical; line-height: 1.45; }
 .st-remote-gist { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
 .st-remote-sync { font-size: 12px; }
 .st-remote-status { min-height: 1.2em; word-break: break-word; }
+
+/* v1.17.0 — code de pairage (mode simple multi-appareils) */
+.st-pair-row { display: flex; gap: 6px; align-items: center; }
+.st-pair-out, .st-gh-pair-out { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 6px 8px; font-family: var(--mono); font-size: 11px; }

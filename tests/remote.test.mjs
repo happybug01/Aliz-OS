@@ -179,5 +179,68 @@ test('v1.16.0 : wiring — remote.js, modale de login au lock, autosync dans mai
   const css = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
   assert.ok(css.includes('.lock-remote'), 'styles modale lock');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('remote.js?v=1.16.0'), 'remote.js dans l\'import map cache-busté');
+  assert.ok(idx.includes('remote.js?v=1.17.0'), 'remote.js dans l\'import map cache-busté');
+});
+
+test('v1.17.0 : code de pairage ALIZ1.… — encode/décode, pré-remplissage au lock, login sans token (gist public)', async () => {
+  // encode/décode aller-retour (mdp avec accents/emoji)
+  const code = remote.encodePairing({ gistId: GIST_ID, password: 's3cret é🔐', token: TOKEN, name: 'Alice Dist' });
+  assert.ok(code.startsWith('ALIZ1.'), 'préfixe ALIZ1.');
+  const d = remote.decodePairing(code);
+  assert.equal(d.gistId, GIST_ID);
+  assert.equal(d.password, 's3cret é🔐');
+  assert.equal(d.token, TOKEN);
+  assert.equal(d.name, 'Alice Dist');
+  assert.equal(remote.decodePairing('ALIZ1.!!!pas-base64!!!'), null, 'code invalide -> null');
+  assert.equal(remote.decodePairing('autre chose'), null, 'mauvais préfixe -> null');
+  assert.equal(remote.decodePairing('ALIZ1.' + Buffer.from('{"g":"!!"}').toString('base64')), null, 'gist invalide -> null');
+  assert.throws(() => remote.encodePairing({ gistId: 'xxx' }), /invalide/i);
+
+  // login avec UNIQUEMENT le code (pas de token passé explicitement) : lecture publique du gist
+  const json = makeSave('FICHIER_PAIR', 'AlicePair');
+  const env = await remote.encryptSave(json, 'pw-pair');
+  const state = { gists: [], content: env, publicGist: true };
+  const fPub = async (url, opts = {}) => {
+    const u = String(url);
+    const auth = opts.headers && opts.headers.Authorization;
+    const jsonResp = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+    if (u.includes('/gists/') && !auth) {
+      if (!state.publicGist) return jsonResp({ message: 'Not Found' }, 404);
+      return jsonResp({ id: GIST_ID, html_url: 'u', updated_at: 't', files: { 'alizeos.json': { content: state.content } } });
+    }
+    return jsonResp({ message: 'no mock' }, 500);
+  };
+  const pairCode = remote.encodePairing({ gistId: GIST_ID, password: 'pw-pair', token: '', name: '' });
+  const login = await remote.remoteLogin({ code: pairCode, fetchImpl: fPub });
+  assert.equal(login.gistId, GIST_ID);
+  assert.equal(login.enc, true);
+  assert.equal(login.userName, 'AlicePair');
+  assert.equal(login.saveJson, json);
+
+  // gist privé + pas de token -> erreur claire demandant le token
+  state.publicGist = false;
+  await assert.rejects(() => remote.remoteLogin({ code: pairCode, fetchImpl: fPub }), /token GitHub/i);
+
+  // login avec code + token explicite prioritaire (gist privé, lecture authentifiée)
+  const fPriv = async (url, opts = {}) => {
+    const jsonResp = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+    if (String(url).includes('/gists/')) return jsonResp({ id: GIST_ID, html_url: 'u', updated_at: 't', files: { 'alizeos.json': { content: state.content } } });
+    return jsonResp({ message: 'x' }, 500);
+  };
+  const login2 = await remote.remoteLogin({ code: pairCode, token: TOKEN, fetchImpl: fPriv });
+  assert.equal(login2.saveJson, json, 'code + token : lecture authentifiée OK');
+
+  // le champ « code » accepte aussi un ID de gist nu ou une URL gist.github.com/…/<id>
+  const login3 = await remote.remoteLogin({ code: GIST_ID, password: 'pw-pair', fetchImpl: fPriv });
+  assert.equal(login3.saveJson, json, 'ID de gist nu dans le champ code');
+  const login4 = await remote.remoteLogin({ code: 'https://gist.github.com/alice-gh/' + GIST_ID, password: 'pw-pair', fetchImpl: fPriv });
+  assert.equal(login4.saveJson, json, 'URL de gist dans le champ code');
+
+  // wiring v1.17.0
+  const boot = await readFile(join(ROOT, 'src/ui/boot.js'), 'utf8');
+  assert.ok(boot.includes('lr-code') && boot.includes('decodePairing') && boot.includes('lr-adv'), 'champ code unique + auto-remplissage + options avancées repliées');
+  const set = await readFile(join(ROOT, 'src/apps/settings.js'), 'utf8');
+  assert.ok(set.includes('st-pair-code') && set.includes('st-gh-pair') && set.includes('encodePairing'), 'génération du code de pairage dans Paramètres');
+  const rem = await readFile(join(ROOT, 'src/core/remote.js'), 'utf8');
+  assert.ok(rem.includes("PAIRING_PREFIX = 'ALIZ1.'") && rem.includes('gistPullPublic'), 'encode/decode + lecture publique sans token');
 });

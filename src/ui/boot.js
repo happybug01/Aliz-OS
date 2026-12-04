@@ -1,5 +1,6 @@
 import { formatClock, formatDateLong } from '../core/settings.js';
 import { OS_VERSION } from '../core/seed.js';
+import { decodePairing } from '../core/remote.js';
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -155,19 +156,33 @@ function showRemoteLogin(lockOverlay, onLogin) {
   const m = el('div', 'lock-remote');
   m.innerHTML = `
     <div class="lock-remote-title">🌐 Connexion à un compte Aliz-OS</div>
-    <p class="lock-remote-hint">Depuis un autre appareil : collez votre <b>token GitHub</b> (scope « gist »).
-    La sauvegarde est lue dans votre <b>gist privé</b> (chiffrée AES si vous avez défini un mot de passe de synchro). Rien n'est envoyé ailleurs qu'à <code>api.github.com</code>.</p>
-    <input class="lr-token" type="password" placeholder="Token GitHub — ghp_… / github_pat_…" autocomplete="off" />
-    <input class="lr-gist" type="text" placeholder="ID du gist (laissé vide = détection auto)" autocomplete="off" />
+    <p class="lock-remote-hint">Depuis un autre appareil : collez votre <b>code de pairage</b> (affiché dans Paramètres → 🔑 Compte sur l'autre appareil) ou l'<b>ID du compte</b>, plus le <b>mot de passe de synchro</b> si la sauvegarde est chiffrée. Le contenu du gist GitHub reste chiffré AES — rien n'est envoyé ailleurs qu'à <code>api.github.com</code>.</p>
+    <input class="lr-code" type="text" placeholder="Code de pairage ALIZ1.… ou ID / URL du gist" autocomplete="off" />
     <input class="lr-pw" type="password" placeholder="Mot de passe de synchro (si chiffré)" autocomplete="off" />
-    <input class="lr-name" type="text" maxlength="30" placeholder="Nom du profil local (optionnel)" autocomplete="off" />
-    <label class="lock-remote-remember"><input class="lr-remember" type="checkbox" /> Mémoriser le token et le mot de passe sur cet appareil</label>
+    <details class="lr-adv">
+      <summary>Options avancées (token GitHub, gist, nom du profil)</summary>
+      <input class="lr-token" type="password" placeholder="Token GitHub — ghp_… / github_pat_… (permet aussi l'envoi)" autocomplete="off" />
+      <input class="lr-gist" type="text" placeholder="ID du gist (laissé vide = détection auto)" autocomplete="off" />
+      <input class="lr-name" type="text" maxlength="30" placeholder="Nom du profil local (optionnel)" autocomplete="off" />
+    </details>
+    <label class="lock-remote-remember"><input class="lr-remember" type="checkbox" /> Mémoriser sur cet appareil (synchro automatique ensuite)</label>
     <div class="lock-remote-actions">
       <button class="fe-btn primary lr-go" type="button">Se connecter</button>
       <button class="fe-btn lr-close" type="button">✖ Annuler</button>
     </div>
     <div class="lock-remote-status"></div>
   `;
+  // un code de pairage ALIZ1.… pré-remplit tout tout seul
+  m.querySelector('.lr-code').addEventListener('input', (ev) => {
+    const v = ev.target.value.trim();
+    if (!v.startsWith('ALIZ1.')) return;
+    const d = decodePairing(v);
+    if (!d) return;
+    if (d.gistId && !m.querySelector('.lr-gist').value) m.querySelector('.lr-gist').value = d.gistId;
+    if (d.password && !m.querySelector('.lr-pw').value) m.querySelector('.lr-pw').value = d.password;
+    if (d.token && !m.querySelector('.lr-token').value) m.querySelector('.lr-token').value = d.token;
+    if (d.name && !m.querySelector('.lr-name').value) m.querySelector('.lr-name').value = d.name;
+  });
   const status = m.querySelector('.lock-remote-status');
   const setStatus = (txt, ok) => {
     status.textContent = txt;
@@ -182,6 +197,7 @@ function showRemoteLogin(lockOverlay, onLogin) {
     setStatus('Connexion à GitHub et lecture de la sauvegarde…');
     try {
       await onLogin({
+        code: m.querySelector('.lr-code').value.trim(),
         token: m.querySelector('.lr-token').value.trim(),
         gistId: m.querySelector('.lr-gist').value.trim(),
         password: m.querySelector('.lr-pw').value,

@@ -107,8 +107,8 @@ async function start() {
   };
   // connexion à un compte distant depuis un autre appareil : lit le gist privé (déchiffre si besoin),
   // crée/récupère le profil local correspondant, enregistre la sauvegarde dans son slot, puis recharge
-  ctx.remoteLogin = async ({ token, gistId, password, remember, name }) => {
-    const r = await remoteLogin({ token, gistId, password });
+  ctx.remoteLogin = async ({ token, gistId, password, remember, name, code }) => {
+    const r = await remoteLogin({ token, gistId, password, code });
     let ghLogin = null;
     try { ghLogin = await ghUser(token); } catch { /* nom facultatif */ }
     const accName = (name || r.userName || (ghLogin ? '@' + ghLogin : '') || 'Compte Aliz-OS').slice(0, 30);
