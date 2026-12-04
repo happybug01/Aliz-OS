@@ -1,129 +1,185 @@
-import { newGame, step, setDir } from '../core/snake.js';
-import { loadJson, saveJson } from '../core/datastore.js';
+// ---- Snake v2 : rendu fluide (interpolation entre les pas), vitesse progressive,
+// pomme bonus, swipe tactile + pavé directionnel, pause, records. ----
+import { createGame, queueDir, step } from '../core/snake.js';
+import { shell, keys, dpad, swipe, loop, beep, beepSeq, loadBest, saveBest, clamp } from '../core/gamekit.js';
+
+const COLS = 20, ROWS = 20, SIZE = 400;
 
 export function mount(body, winCtx) {
-  const app = document.createElement('div');
-  app.className = 'app-snake fx-app';
-  app.innerHTML = `
-    <div class="fx-toolbar">
-      <div class="fx-score">Score <b class="fx-score-val">0</b></div>
-      <div class="fx-score">Record <b class="fx-best-val">0</b></div>
-      <span class="fx-spacer"></span>
-      <button class="fe-btn fx-new">Nouvelle partie</button>
-    </div>
-    <div class="fx-snake-wrap">
-      <canvas class="fx-snake-canvas" width="320" height="320" aria-label="Jeu Snake"></canvas>
-      <div class="fx-g2048-overlay fx-snake-overlay" hidden></div>
-    </div>
-    <div class="fx-g2048-pad">
-      <button class="fe-btn fx-m" data-d="0,-1">▲</button>
-      <button class="fe-btn fx-m" data-d="-1,0">◀</button>
-      <button class="fe-btn fx-m" data-d="0,1">▼</button>
-      <button class="fe-btn fx-m" data-d="1,0">▶</button>
-    </div>
-    <div class="fx-muted">Flèches / ZQSD / WASD ou boutons. Mangez les pommes 🍎, évitez les murs et votre queue !</div>
-  `;
-  body.appendChild(app);
+  const gk = shell(body, {
+    title: 'Snake', icon: '🐍', canvasW: SIZE, canvasH: SIZE, pad: true,
+    hint: 'Flèches / ZQSD / WASD ou swipe / pavé tactile. Espace = pause. Mangez les pommes 🍎 (+10), les ⭐ bonus (+50, avant qu\u2019elle disparaisse). Murs et queue = mort.'
+  });
+  const { canvas, ctx2d, overlay } = gk;
+  const cell = SIZE / COLS;
 
-  const canvas = app.querySelector('.fx-snake-canvas');
-  const ctx2d = canvas.getContext('2d');
-  const overlay = app.querySelector('.fx-snake-overlay');
-  const scoreEl = app.querySelector('.fx-score-val');
-  const bestEl = app.querySelector('.fx-best-val');
+  let game = createGame(COLS, ROWS);
+  let best = loadBest(winCtx, 'snake');
+  gk.setBest(best);
+  let acc = 0, last = 0, running = false, paused = false, over = false;
 
-  let best = Number(loadJson(winCtx.vfs, 'snake', { best: 0 }).best) || 0;
-  bestEl.textContent = String(best);
-  let state = newGame(16, 16);
-  let timer = null;
-
-  function draw() {
-    const n = state.w;
-    const size = canvas.width / n;
-    ctx2d.fillStyle = '#0d1020';
-    ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-    ctx2d.strokeStyle = 'rgba(255,255,255,.05)';
-    for (let i = 1; i < n; i++) {
-      ctx2d.beginPath(); ctx2d.moveTo(i * size, 0); ctx2d.lineTo(i * size, canvas.height); ctx2d.stroke();
-      ctx2d.beginPath(); ctx2d.moveTo(0, i * size); ctx2d.lineTo(canvas.width, i * size); ctx2d.stroke();
-    }
-    if (state.food) {
-      ctx2d.fillStyle = '#fb7185';
-      ctx2d.beginPath();
-      ctx2d.arc(state.food.x * size + size / 2, state.food.y * size + size / 2, size * 0.35, 0, Math.PI * 2);
-      ctx2d.fill();
-    }
-    state.snake.forEach((s, i) => {
-      ctx2d.fillStyle = i === 0 ? '#34d399' : `rgba(52,211,153,${1 - i / (state.snake.length + 4)})`;
-      ctx2d.fillRect(s.x * size + 1, s.y * size + 1, size - 2, size - 2);
-    });
-  }
-
-  function render() {
-    scoreEl.textContent = String(state.score);
-    if (state.score > best) {
-      best = state.score;
-      bestEl.textContent = String(best);
-      saveJson(winCtx.vfs, 'snake', { best });
-      winCtx.changed();
-    }
-    draw();
-    if (!state.alive) {
-      overlay.hidden = false;
-      overlay.innerHTML = `<div><strong>💥 Game over</strong><p class="fx-muted">Score : ${state.score} — record : ${best}</p><button class="fe-btn fx-overlay-new">Rejouer</button></div>`;
-      overlay.querySelector('.fx-overlay-new').addEventListener('click', restart);
-    }
-  }
-
-  function tickOnce() {
-    if (!state.alive) return;
-    step(state);
-    render();
-    if (!state.alive) {
-      clearInterval(timer);
-      timer = null;
-      winCtx.notify(`Snake terminé — score ${state.score}`, 'info', 4000);
-    }
+  function setScore() {
+    gk.setScore(game.score);
+    if (game.score > best) { best = game.score; gk.setBest(best); saveBest(winCtx, 'snake', best); }
   }
 
   function start() {
-    clearInterval(timer);
-    timer = setInterval(tickOnce, 130);
+    game = createGame(COLS, ROWS);
+    acc = 0; over = false; paused = false; running = true;
+    gk.hideOverlay();
+    setScore();
+    beepSeq([[523, 0.07], [659, 0.07], [784, 0.1]]);
   }
 
-  function restart() {
-    state = newGame(16, 16);
-    overlay.hidden = true;
-    render();
-    start();
+  function gameOver() {
+    over = true; running = false;
+    beepSeq([[392, 0.12, 'sawtooth'], [311, 0.12, 'sawtooth'], [233, 0.25, 'sawtooth']]);
+    gk.showOverlay(`
+      <div class="gk-ov-card">
+        <div class="gk-ov-title">${game.won ? '🏆 Grille pleine, bravo !' : '💀 Partie terminée' + (game.deathCause === 'mur' ? ' — mur 🧱' : game.deathCause === 'soi' ? ' — votre queue 🐍' : '')}</div>
+        <div class="gk-ov-score">Score <b>${game.score}</b> · Record <b>${best}</b></div>
+        <button class="fe-btn primary gk-replay" type="button">↺ Rejouer (Entrée)</button>
+      </div>`);
+    overlay.querySelector('.gk-replay').addEventListener('click', start);
   }
 
-  const keymap = {
-    ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-    z: [0, -1], s: [0, 1], q: [-1, 0], d: [1, 0], w: [0, -1], a: [-1, 0]
+  function togglePause() {
+    if (over || !running) return;
+    paused = !paused;
+    if (paused) {
+      gk.showOverlay(`<div class="gk-ov-card"><div class="gk-ov-title">⏸ Pause</div>
+        <button class="fe-btn primary gk-resume" type="button">▶ Reprendre (Espace)</button></div>`);
+      overlay.querySelector('.gk-resume').addEventListener('click', togglePause);
+    } else gk.hideOverlay();
+  }
+
+  // --- rendu interpolé entre prev et snake ---
+  function lerpPos(i, t) {
+    const cur = game.snake[i];
+    const prev = game.prev ? game.prev[i] : cur;
+    // gère le wrap de la tête quand la queue avance (évite le faux aller-retour)
+    let dx = cur.x - prev.x, dy = cur.y - prev.y;
+    if (Math.abs(dx) > 1) dx = 0;
+    if (Math.abs(dy) > 1) dy = 0;
+    return { x: prev.x + dx * t, y: prev.y + dy * t };
+  }
+
+  function draw(t) {
+    ctx2d.fillStyle = '#0b0e1a';
+    ctx2d.fillRect(0, 0, SIZE, SIZE);
+    ctx2d.strokeStyle = 'rgba(255,255,255,.045)';
+    ctx2d.lineWidth = 1;
+    for (let i = 1; i < COLS; i++) {
+      ctx2d.beginPath(); ctx2d.moveTo(i * cell, 0); ctx2d.lineTo(i * cell, SIZE); ctx2d.stroke();
+      ctx2d.beginPath(); ctx2d.moveTo(0, i * cell); ctx2d.lineTo(SIZE, i * cell); ctx2d.stroke();
+    }
+    // pomme
+    if (game.food) {
+      const fx = game.food.x * cell + cell / 2, fy = game.food.y * cell + cell / 2;
+      const pulse = 1 + Math.sin(performance.now() / 180) * 0.08;
+      ctx2d.fillStyle = '#fb7185';
+      ctx2d.beginPath(); ctx2d.arc(fx, fy, cell * 0.34 * pulse, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.strokeStyle = '#4ade80'; ctx2d.lineWidth = 2;
+      ctx2d.beginPath(); ctx2d.moveTo(fx, fy - cell * 0.3); ctx2d.quadraticCurveTo(fx + 3, fy - cell * 0.5, fx + 5, fy - cell * 0.45); ctx2d.stroke();
+    }
+    // bonus ⭐ avec anneau de temps restant
+    if (game.bonus) {
+      const bx = game.bonus.x * cell + cell / 2, by = game.bonus.y * cell + cell / 2;
+      ctx2d.fillStyle = '#fbbf24';
+      ctx2d.beginPath(); ctx2d.arc(bx, by, cell * 0.32, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = '#92400e';
+      ctx2d.font = `${Math.round(cell * 0.5)}px sans-serif`;
+      ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+      ctx2d.fillText('★', bx, by + 1);
+      ctx2d.strokeStyle = 'rgba(251,191,36,.7)';
+      ctx2d.lineWidth = 2.5;
+      ctx2d.beginPath();
+      ctx2d.arc(bx, by, cell * 0.44, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2) * clamp(game.bonusTtl / 45, 0, 1));
+      ctx2d.stroke();
+    }
+    // serpent (dégradé tête -> queue)
+    for (let i = game.snake.length - 1; i >= 0; i--) {
+      const p = lerpPos(i, t);
+      const f = 1 - i / (game.snake.length + 6);
+      ctx2d.fillStyle = i === 0 ? '#4ade80' : `rgba(52,211,153,${0.35 + 0.65 * f})`;
+      const pad = i === 0 ? 1 : 2;
+      roundRect(ctx2d, p.x * cell + pad, p.y * cell + pad, cell - pad * 2, cell - pad * 2, i === 0 ? 6 : 4);
+      ctx2d.fill();
+    }
+    // yeux de la tête
+    const h = lerpPos(0, t);
+    const hx = h.x * cell + cell / 2, hy = h.y * cell + cell / 2;
+    const d = game.dir;
+    const ex = d.y !== 0 ? 4 : d.x * 3, ey = d.x !== 0 ? 4 : d.y * 3;
+    ctx2d.fillStyle = '#052e16';
+    ctx2d.beginPath(); ctx2d.arc(hx - ex + d.x * 3, hy - ey + d.y * 3, 2.2, 0, Math.PI * 2); ctx2d.fill();
+    ctx2d.beginPath(); ctx2d.arc(hx + ex + d.x * 3, hy + ey + d.y * 3, 2.2, 0, Math.PI * 2); ctx2d.fill();
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  const ctrl = loop((dt) => {
+    if (!running || paused) { last = performance.now(); return; }
+    acc += dt;
+    let guard = 0;
+    while (acc >= game.stepMs && guard++ < 8) {
+      acc -= game.stepMs;
+      const r = step(game);
+      if (r.ate) { beep(880, 0.06, 'triangle'); setScore(); }
+      if (r.bonus) { beepSeq([[988, 0.06], [1319, 0.09]]); setScore(); }
+      if (r.died) { setScore(); gameOver(); break; }
+      if (r.won) { setScore(); gameOver(); break; }
+    }
+  }, (t) => {
+    // t = fraction d'interpolation 0..1
+    const now = performance.now();
+    draw(running && !paused ? clamp(acc / game.stepMs, 0, 1) : 1);
+    void now; void t;
+  });
+
+  // --- entrées ---
+  const offKeys = keys((ev) => {
+    if (ev.action === 'ok') {
+      if (over || !running) start();
+      else togglePause();
+      return;
+    }
+    if (ev.action === 'pause') { togglePause(); return; }
+    if (ev.dir && running && !paused && !over) queueDir(game, ev.dir.x, ev.dir.y);
+  });
+  const offDpad = dpad(gk.padEl, {
+    onDir: (d) => { if (running && !paused && !over) queueDir(game, d.x, d.y); },
+    onOk: () => { if (over || !running) start(); else togglePause(); }
+  });
+  const offSwipe = swipe(gk.stage, (d) => { if (running && !paused && !over) queueDir(game, d.x, d.y); });
+  gk.newBtn.addEventListener('click', start);
+  gk.pauseBtn.addEventListener('click', togglePause);
+
+  // écran d'accueil
+  gk.showOverlay(`
+    <div class="gk-ov-card">
+      <div class="gk-ov-title">🐍 Snake</div>
+      <div class="gk-ov-sub">${COLS}×${ROWS} — vitesse progressive, ⭐ bonus, record local.</div>
+      <button class="fe-btn primary gk-start" type="button">▶ Jouer (Entrée)</button>
+    </div>`);
+  overlay.querySelector('.gk-start').addEventListener('click', start);
+
+  draw(1);
+
+  return () => {
+    ctrl.stop();
+    offKeys();
+    offDpad();
+    offSwipe();
+    gk.newBtn.removeEventListener('click', start);
+    gk.pauseBtn.removeEventListener('click', togglePause);
   };
-  app.addEventListener('keydown', (e) => {
-    const k = keymap[e.key] || keymap[e.key.toLowerCase()];
-    if (k) { e.preventDefault(); setDir(state, k[0], k[1]); }
-  });
-  app.querySelectorAll('.fx-m').forEach((b) => b.addEventListener('click', () => {
-    const [dx, dy] = b.dataset.d.split(',').map(Number);
-    setDir(state, dx, dy);
-  }));
-  app.querySelector('.fx-new').addEventListener('click', restart);
-
-  let tx = 0;
-  let ty = 0;
-  const wrap = app.querySelector('.fx-snake-wrap');
-  wrap.addEventListener('touchstart', (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
-  wrap.addEventListener('touchend', (e) => {
-    const dx = e.changedTouches[0].clientX - tx;
-    const dy = e.changedTouches[0].clientY - ty;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    if (Math.abs(dx) > Math.abs(dy)) setDir(state, dx > 0 ? 1 : -1, 0);
-    else setDir(state, 0, dy > 0 ? 1 : -1);
-  });
-
-  render();
-  start();
-  return () => clearInterval(timer);
 }

@@ -305,7 +305,7 @@ export function mountWindows(ctx, container, hooks = {}) {
       return win;
     },
     close(id) {
-      wm.closeWindow(ctx.wm, id);
+      try { wm.closeWindow(ctx.wm, id); } catch { /* fenêtre déjà fermée */ }
       sync();
     },
     focusOrRestore(id) {

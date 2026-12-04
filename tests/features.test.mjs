@@ -509,33 +509,48 @@ test('2048 : coups, fusion, score, game over, victoire', () => {
   assert.throws(() => g2048.move(s, 'diagonal'), /direction/i);
 });
 
-test('snake : pas, croissance, mort mur, nourriture jamais sur le serpent', () => {
+test('snake v2 : pas, file d\u2019entr\u00e9es, croissance, mort mur/soi, nourriture libre', () => {
   let seed = 7;
   const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  const s = snake.newGame(8, 8, rng);
-  assert.equal(s.snake.length, 3);
-  assert.ok(s.food && !s.snake.some((p) => p.x === s.food.x && p.y === s.food.y));
-  snake.setDir(s, -1, 0);
-  assert.deepEqual(s.pendingDir, { x: 1, y: 0 }, 'direction inverse ignorée');
-  snake.setDir(s, 0, 1);
-  snake.step(s, rng);
-  assert.equal(s.snake[0].y, 5);
+  const s = snake.createGame(8, 8, rng);
+  assert.equal(s.snake.length, 4, 'serpent de d\u00e9part = 4');
+  assert.ok(s.food && !s.snake.some((p) => p.x === s.food.x && p.y === s.food.y), 'nourriture jamais sur le serpent');
+  assert.equal(snake.queueDir(s, -1, 0), false, 'demi-tour refus\u00e9');
+  assert.equal(snake.queueDir(s, 0, 1), true, 'changement accept\u00e9');
+  snake.step(s);
+  assert.deepEqual(s.dir, { x: 0, y: 1 }, 'file consomm\u00e9e');
+  assert.equal(s.snake[0].y, s.snake[1].y + 1, 'a avanc\u00e9 vers le bas');
   assert.equal(s.alive, true);
-  const s2 = snake.newGame(4, 4, rng);
-  s2.snake = [{ x: 3, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 1 }];
+  // mur -> mort
+  const s2 = snake.createGame(4, 4, rng);
+  s2.snake = [{ x: 3, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
   s2.dir = { x: 1, y: 0 };
-  s2.pendingDir = { x: 1, y: 0 };
-  snake.step(s2, rng);
-  assert.equal(s2.alive, false, 'mur → mort');
-  const s3 = snake.newGame(6, 6, () => 0);
-  s3.snake = [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+  s2.queue = [];
+  s2.food = { x: 0, y: 3 };
+  assert.ok(snake.step(s2).died, 'mur \u2192 mort');
+  assert.equal(s2.alive, false);
+  // manger -> grandi + score
+  const s3 = snake.createGame(6, 6, () => 0);
+  s3.snake = [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 0, y: 2 }, { x: 0, y: 3 }];
   s3.dir = { x: 1, y: 0 };
-  s3.pendingDir = { x: 1, y: 0 };
+  s3.queue = [];
   s3.food = { x: 3, y: 2 };
-  snake.step(s3, () => 0.5);
-  assert.equal(s3.snake.length, 4, 'a grandi en mangeant');
-  assert.equal(s3.score, 1);
-  assert.ok(s3.food, 'nouvelle nourriture placée');
+  const r3 = snake.step(s3, () => 0.5);
+  assert.ok(r3.ate, 'a mang\u00e9');
+  assert.equal(s3.snake.length, 5, 'a grandi');
+  assert.equal(s3.score, snake.SCORE_FOOD);
+  assert.ok(s3.food, 'nouvelle nourriture plac\u00e9e');
+  // collision avec soi-m\u00eame (carr\u00e9)
+  const s4 = snake.createGame(8, 8, () => 0.5);
+  s4.snake = [{ x: 4, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }];
+  s4.dir = { x: 0, y: 0 };
+  s4.queue = [];
+  s4.food = { x: 0, y: 0 };
+  snake.queueDir(s4, 0, 1);
+  assert.ok(snake.step(s4).died, 'collision avec son corps');
+  // vitesse d\u00e9gressive
+  assert.ok(snake.speedFor(0) > snake.speedFor(300));
+  assert.ok(snake.speedFor(10 ** 9) === snake.MIN_MS);
 });
 
 test('pendu : normalisation accents, guess, victoire/défaite, masqué', () => {
@@ -587,15 +602,15 @@ import * as sysinfo from '../src/core/sysinfo.js';
 import * as imgresize from '../src/core/imgresize.js';
 
 test('store : catalogue, état par défaut, install/désinstall, protection cœur, recherche, catégories', () => {
-  assert.equal(APPS.length, 42);
+  assert.equal(APPS.length, 72);
   assert.ok(APPS.some((a) => a.id === 'store' && a.desktop === true), 'le Store est préinstallé et sur le bureau');
   const storeOnly = APPS.filter((a) => a.preinstalled === false).map((a) => a.id);
   assert.deepEqual([...storeOnly].sort(), ['clipboard', 'colors', 'gradient', 'imgresize', 'random', 'ruler', 'sysinfo', 'textstats']);
   const def = store.defaultInstalled(APPS);
-  assert.equal(def.length, 34);
+  assert.equal(def.length, 64);
   assert.ok(!def.includes('colors'));
   let st = store.sanitizeStoreState(null, APPS);
-  assert.equal(st.installed.length, 34, 'état par défaut = préinstallées');
+  assert.equal(st.installed.length, 64, 'état par défaut = préinstallées');
   st = store.install(st, 'colors', APPS);
   assert.ok(store.isInstalled(st, 'colors'));
   st = store.uninstall(st, 'colors', APPS);
@@ -613,7 +628,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   assert.ok(store.searchCatalog(APPS, 'jeu').length >= 3);
   assert.ok(store.categories(APPS).includes('Jeux'));
   assert.ok(store.byCategory(APPS, 'Jeux').every((a) => a.category === 'Jeux'));
-  assert.equal(store.byCategory(APPS, 'Tous').length, 42);
+  assert.equal(store.byCategory(APPS, 'Tous').length, 72);
   assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 8);
   assert.ok(store.featured(APPS).length >= 3);
   // persistance VFS
@@ -621,7 +636,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   store.saveStoreState(root, st, APPS);
   const loaded = store.loadStoreState(root, APPS);
   assert.deepEqual(loaded.installed.sort(), st.installed.sort());
-  assert.equal(store.visibleApps(root, APPS).length, 34);
+  assert.equal(store.visibleApps(root, APPS).length, 64);
 });
 
 test('colors : hex↔rgb↔hsl, contraste WCAG, meilleure couleur de texte', () => {
