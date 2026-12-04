@@ -6,7 +6,8 @@ import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
 import { allApps } from './core/publisher.js';
 import { loadStoreState, isInstalled } from './core/store.js';
 import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
-import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot } from './core/accounts.js';
+import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot, createAccount, updateAccount } from './core/accounts.js';
+import { remoteLogin, remotePush, remotePullMeta, ghUser, isEncryptedPayload, decryptSave } from './core/remote.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
 import { mountDesktop } from './ui/desktop.js';
 import { mountTaskbar } from './ui/taskbar.js';
@@ -104,6 +105,96 @@ async function start() {
   ctx.switchAccount = (id) => {
     if (setCurrentAccount(id)) location.reload();
   };
+  // connexion à un compte distant depuis un autre appareil : lit le gist privé (déchiffre si besoin),
+  // crée/récupère le profil local correspondant, enregistre la sauvegarde dans son slot, puis recharge
+  ctx.remoteLogin = async ({ token, gistId, password, remember, name }) => {
+    const r = await remoteLogin({ token, gistId, password });
+    let ghLogin = null;
+    try { ghLogin = await ghUser(token); } catch { /* nom facultatif */ }
+    const accName = (name || r.userName || (ghLogin ? '@' + ghLogin : '') || 'Compte Aliz-OS').slice(0, 30);
+    let acc = listAccounts().find((a) => a.remote && a.remote.gistId === r.gistId) || null;
+    if (!acc) acc = createAccount(accName, null);
+    updateAccount(acc.id, {
+      remote: {
+        gistId: r.gistId,
+        enc: r.enc,
+        token: remember ? String(token) : '',
+        pw: remember ? String(password || '') : '',
+        autoSync: true,
+        lastSync: new Date().toISOString(),
+        lastError: ''
+      }
+    });
+    saveSlot(acc.id, r.saveJson);
+    setCurrentAccount(acc.id);
+    return r;
+  };
+  // synchro distante du compte actif
+  function remoteOf() {
+    const acc = getCurrentAccount();
+    return acc && acc.remote ? { acc, remote: acc.remote } : null;
+  }
+  async function remotePushNow() {
+    const ctxR = remoteOf();
+    if (!ctxR || !ctxR.remote.token || ctxR.remote.autoSync === false) return false;
+    if (ctxR.remote.enc && !ctxR.remote.pw) return false; // besoin du mot de passe, demandé via l'UI
+    try {
+      const json = exportSave({ settings: ctx.settings, fs: ctx.vfs });
+      const res = await remotePush({
+        token: ctxR.remote.token,
+        gistId: ctxR.remote.gistId,
+        saveJson: json,
+        password: ctxR.remote.enc ? ctxR.remote.pw : null
+      });
+      updateAccount(ctxR.acc.id, { remote: { ...ctxR.remote, lastSync: new Date().toISOString(), lastError: '' } });
+      ctx.account = getCurrentAccount();
+      return res;
+    } catch (err) {
+      updateAccount(ctxR.acc.id, { remote: { ...ctxR.remote, lastError: err.message } });
+      ctx.account = getCurrentAccount();
+      return false;
+    }
+  }
+  let remotePushTimer = null;
+  function scheduleRemotePush() {
+    const ctxR = remoteOf();
+    if (!ctxR || !ctxR.remote.token || ctxR.remote.autoSync === false) return;
+    if (ctxR.remote.enc && !ctxR.remote.pw) return;
+    clearTimeout(remotePushTimer);
+    remotePushTimer = setTimeout(() => { remotePushNow(); }, 15000);
+  }
+  // au démarrage (après déverrouillage) : si la version distante est plus récente, on la restaure
+  async function remotePullOnBoot() {
+    const ctxR = remoteOf();
+    if (!ctxR || !ctxR.remote.token || ctxR.remote.autoSync === false) return;
+    try {
+      const meta = await remotePullMeta({ token: ctxR.remote.token, gistId: ctxR.remote.gistId });
+      const localJson = ctx.accountId ? loadSlot(ctx.accountId) : loadAutosave();
+      let localSavedAt = null;
+      try { localSavedAt = localJson ? JSON.parse(localJson).savedAt : null; } catch { /* noop */ }
+      if (meta.savedAt && (!localSavedAt || meta.savedAt > localSavedAt)) {
+        const r = await remoteLogin({
+          token: ctxR.remote.token,
+          gistId: ctxR.remote.gistId,
+          password: ctxR.remote.enc ? ctxR.remote.pw : null
+        });
+        ctx.restoreSaveJson(r.saveJson);
+        updateAccount(ctxR.acc.id, { remote: { ...ctxR.remote, lastSync: new Date().toISOString(), lastError: '' } });
+        ctx.account = getCurrentAccount();
+        ctx.notify('☁️ Version plus récente récupérée sur GitHub — rechargement…', 'save', 6000);
+        setTimeout(() => location.reload(), 900);
+      } else {
+        updateAccount(ctxR.acc.id, { remote: { ...ctxR.remote, lastSync: new Date().toISOString(), lastError: '' } });
+        ctx.account = getCurrentAccount();
+      }
+    } catch (err) {
+      updateAccount(ctxR.acc.id, { remote: { ...ctxR.remote, lastError: err.message } });
+      ctx.account = getCurrentAccount();
+      if (err && err.code === 'ENC_PASSWORD_REQUIRED') {
+        ctx.notify('🔐 Synchro chiffrée : entrez le mot de passe de synchro dans Paramètres → 🔑 Compte', 'info', 8000);
+      }
+    }
+  }
   // restaure une sauvegarde fournie en JSON (ex : récupérée d'un Gist) puis recharge
   ctx.restoreSaveJson = (json) => {
     const restored = importSave(String(json)); // vérifie empreinte + version
@@ -121,6 +212,7 @@ async function start() {
     // compte actif -> slot du compte ; sinon autosave classique
     const ok = ctx.accountId ? saveSlot(ctx.accountId, json) : writeAutosave(json);
     if (ok && taskbar) taskbar.setSavedIndicator(`💾 ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`);
+    if (ok) scheduleRemotePush(); // synchro auto vers le gist privé (différée)
     return ok;
   }
 
@@ -196,7 +288,8 @@ async function start() {
     onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash),
     accountName: ctx.account ? ctx.account.name : null,
     accounts: listAccounts(),
-    onSwitchAccount: (id) => ctx.switchAccount(id)
+    onSwitchAccount: (id) => ctx.switchAccount(id),
+    onRemoteLogin: (payload) => ctx.remoteLogin(payload)
   });
 
   ctx.lock = async () => {
@@ -299,6 +392,9 @@ async function start() {
   applyChrome();
   taskbar.updateWindows();
   taskbar.tick();
+
+  // synchro distante au démarrage (non bloquante) : récupère la version GitHub si plus récente
+  remotePullOnBoot();
 
   if (initial.fromSave) {
     toasts.notify('Session précédente restaurée depuis la sauvegarde automatique 💾', 'save', 5200);

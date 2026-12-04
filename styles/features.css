@@ -524,3 +524,9 @@ textarea.fx-input { resize: vertical; line-height: 1.45; }
 .st-account-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
 .st-account-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .st-gh-status { min-height: 1.2em; word-break: break-word; }
+
+/* v1.16.0 — synchro multi-appareils du compte actif (Paramètres > Compte) */
+.st-remote-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.st-remote-gist { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+.st-remote-sync { font-size: 12px; }
+.st-remote-status { min-height: 1.2em; word-break: break-word; }

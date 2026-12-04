@@ -45,12 +45,28 @@ function writeJson(key, value) {
   }
 }
 
+// sous-ensemble « synchro distante » autorisé sur un compte (gist privé chiffré ou non)
+export function sanitizeRemote(r) {
+  if (!r || typeof r !== 'object') return null;
+  const gistId = String(r.gistId || '');
+  if (!/^[a-f0-9]{20,}$/i.test(gistId)) return null;
+  return {
+    gistId,
+    enc: !!r.enc,
+    token: typeof r.token === 'string' ? r.token : '',
+    pw: typeof r.pw === 'string' ? r.pw : '',
+    autoSync: r.autoSync !== false,
+    lastSync: typeof r.lastSync === 'string' ? r.lastSync : '',
+    lastError: typeof r.lastError === 'string' ? r.lastError : ''
+  };
+}
+
 export function sanitizeAccount(a) {
   if (!a || typeof a !== 'object') return null;
   const id = String(a.id || '');
   const name = String(a.name || '').trim().slice(0, 30);
   if (!/^acc-[a-z0-9]{6,24}$/.test(id) || !name) return null;
-  return {
+  const acc = {
     id,
     name,
     createdAt: String(a.createdAt || new Date().toISOString().slice(0, 10)).slice(0, 10),
@@ -58,6 +74,27 @@ export function sanitizeAccount(a) {
     salt: typeof a.salt === 'string' ? a.salt : '',
     hash: typeof a.hash === 'string' ? a.hash : ''
   };
+  const remote = sanitizeRemote(a.remote);
+  if (remote) acc.remote = remote;
+  return acc;
+}
+
+// fusionne un patch (ex : { remote: {...} }) dans un compte existant
+export function updateAccount(id, patch) {
+  const all = listAccounts();
+  const i = all.findIndex((a) => a.id === id);
+  if (i < 0) return null;
+  const merged = { ...all[i], ...(patch || {}) };
+  const clean = sanitizeAccount(merged);
+  if (!clean) return null;
+  if (patch && patch.remote !== undefined) {
+    const remote = sanitizeRemote(patch.remote);
+    if (remote) clean.remote = remote;
+    else delete clean.remote;
+  }
+  all[i] = clean;
+  writeJson(INDEX_KEY, all);
+  return clean;
 }
 
 export function listAccounts() {

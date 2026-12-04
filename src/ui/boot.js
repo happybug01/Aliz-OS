@@ -61,6 +61,18 @@ export function showLockScreen(container, userName, opts = {}) {
     });
     accEl.appendChild(sw);
   }
+  // connexion à un compte Aliz-OS depuis un AUTRE appareil (sync Gist privé, chiffré en option)
+  if (typeof opts.onRemoteLogin === 'function') {
+    const rl = document.createElement('button');
+    rl.className = 'lock-remote-btn fe-btn';
+    rl.type = 'button';
+    rl.textContent = '🌐 Se connecter à mon compte Aliz-OS (autre appareil)…';
+    rl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      showRemoteLogin(overlay, opts.onRemoteLogin);
+    });
+    overlay.appendChild(rl);
+  }
   container.appendChild(overlay);
 
   const tick = () => {
@@ -136,6 +148,57 @@ export function showShutdownScreen(container, onPowerOn) {
   return overlay;
 }
 
+// Modale de connexion distante (autre appareil) au-dessus de l'écran de verrouillage :
+// token GitHub (scope gist) + gist (auto-détecté) + mot de passe de synchro si chiffré.
+function showRemoteLogin(lockOverlay, onLogin) {
+  if (lockOverlay.querySelector('.lock-remote')) return;
+  const m = el('div', 'lock-remote');
+  m.innerHTML = `
+    <div class="lock-remote-title">🌐 Connexion à un compte Aliz-OS</div>
+    <p class="lock-remote-hint">Depuis un autre appareil : collez votre <b>token GitHub</b> (scope « gist »).
+    La sauvegarde est lue dans votre <b>gist privé</b> (chiffrée AES si vous avez défini un mot de passe de synchro). Rien n'est envoyé ailleurs qu'à <code>api.github.com</code>.</p>
+    <input class="lr-token" type="password" placeholder="Token GitHub — ghp_… / github_pat_…" autocomplete="off" />
+    <input class="lr-gist" type="text" placeholder="ID du gist (laissé vide = détection auto)" autocomplete="off" />
+    <input class="lr-pw" type="password" placeholder="Mot de passe de synchro (si chiffré)" autocomplete="off" />
+    <input class="lr-name" type="text" maxlength="30" placeholder="Nom du profil local (optionnel)" autocomplete="off" />
+    <label class="lock-remote-remember"><input class="lr-remember" type="checkbox" /> Mémoriser le token et le mot de passe sur cet appareil</label>
+    <div class="lock-remote-actions">
+      <button class="fe-btn primary lr-go" type="button">Se connecter</button>
+      <button class="fe-btn lr-close" type="button">✖ Annuler</button>
+    </div>
+    <div class="lock-remote-status"></div>
+  `;
+  const status = m.querySelector('.lock-remote-status');
+  const setStatus = (txt, ok) => {
+    status.textContent = txt;
+    status.style.color = ok === true ? '#4ade80' : ok === false ? '#ff8fa3' : '';
+  };
+  m.querySelector('.lr-close').addEventListener('click', (ev) => { ev.stopPropagation(); m.remove(); });
+  m.addEventListener('click', (ev) => ev.stopPropagation());
+  m.querySelector('.lr-go').addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    const go = m.querySelector('.lr-go');
+    go.disabled = true;
+    setStatus('Connexion à GitHub et lecture de la sauvegarde…');
+    try {
+      await onLogin({
+        token: m.querySelector('.lr-token').value.trim(),
+        gistId: m.querySelector('.lr-gist').value.trim(),
+        password: m.querySelector('.lr-pw').value,
+        remember: m.querySelector('.lr-remember').checked,
+        name: m.querySelector('.lr-name').value.trim()
+      });
+      setStatus('✅ Connecté — chargement de votre Aliz-OS…', true);
+      setTimeout(() => location.reload(), 700);
+    } catch (err) {
+      setStatus('❌ ' + (err && err.message ? err.message : String(err)), false);
+      go.disabled = false;
+    }
+  });
+  lockOverlay.appendChild(m);
+  setTimeout(() => m.querySelector('.lr-token')?.focus(), 60);
+}
+
 // Petite fenêtre de sélection de compte au-dessus de l'écran de verrouillage
 function showAccountPicker(lockOverlay, accounts, currentName, onSwitch) {
   if (lockOverlay.querySelector('.lock-picker')) return;
@@ -150,7 +213,7 @@ function showAccountPicker(lockOverlay, accounts, currentName, onSwitch) {
     const b = document.createElement('button');
     b.className = 'lock-picker-acc' + (a.name === currentName ? ' current' : '');
     b.type = 'button';
-    b.innerHTML = `<span class="lock-picker-avatar"></span><span class="fx-grow"><b class="lock-picker-name"></b><span class="fx-muted lock-picker-meta">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt}</span></span>`;
+    b.innerHTML = `<span class="lock-picker-avatar"></span><span class="fx-grow"><b class="lock-picker-name"></b><span class="fx-muted lock-picker-meta">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt}${a.remote ? ` · ☁️ synchro${a.remote.enc ? ' 🔐' : ''}` : ''}</span></span>`;
     b.querySelector('.lock-picker-avatar').textContent = (a.name.trim()[0] || 'A').toUpperCase();
     b.querySelector('.lock-picker-name').textContent = a.name;
     b.addEventListener('click', (ev) => {

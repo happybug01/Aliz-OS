@@ -7,6 +7,7 @@ import { OS_VERSION } from '../core/seed.js';
 import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
 import * as accounts from '../core/accounts.js';
 import { exportSave } from '../core/save.js';
+import { remoteLogin, remotePush, remotePullMeta, encryptSave, decryptSave, isEncryptedPayload } from '../core/remote.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -99,6 +100,7 @@ export function mount(body, winCtx) {
         <h3>☁️ Synchro GitHub (Gist privé)</h3>
         <div class="st-field"><span>Token GitHub (scope « gist »)</span><input class="st-gh-token" type="password" placeholder="ghp_… / github_pat_…" autocomplete="off" /></div>
         <label class="st-field st-toggle"><span>Se souvenir du token dans ce navigateur</span><input class="st-gh-remember" type="checkbox" /></label>
+        <div class="st-field"><span>Mot de passe de chiffrement (optionnel)</span><input class="st-gh-pw" type="password" placeholder="vide = gist en clair · sinon AES-GCM" autocomplete="off" /></div>
         <div class="st-field"><span>Gist détecté</span><span class="st-gh-gist">—</span></div>
         <div class="st-actions">
           <button class="st-btn primary st-gh-push">💾 Envoyer ma sauvegarde sur GitHub</button>
@@ -106,7 +108,9 @@ export function mount(body, winCtx) {
           <button class="st-btn st-gh-find">🔍 Détecter mon gist</button>
         </div>
         <div class="st-gh-status st-hint"></div>
-        <p class="st-hint">⚠️ Le token sert uniquement à appeler <code>api.github.com</code> (jamais envoyé ailleurs). Le gist créé est <b>privé</b>. Sans compte, la sauvegarde portable <code>.alizeos.json</code> (onglet Sauvegarde) fait le même travail manuellement.</p>
+        <p class="st-hint">⚠️ Le token sert uniquement à appeler <code>api.github.com</code> (jamais envoyé ailleurs). Le gist créé est <b>privé</b>. Si vous indiquez un mot de passe, le contenu du gist est <b>chiffré AES-GCM</b> (illisible même pour GitHub). Sans compte, la sauvegarde portable <code>.alizeos.json</code> (onglet Sauvegarde) fait le même travail manuellement.</p>
+        <h3>☁️ Synchronisation multi-appareils de CE compte</h3>
+        <div class="st-remote-box"></div>
       </section>
       <section class="st-panel" data-panel="systeme" hidden>
         <h2>Système</h2>
@@ -293,7 +297,7 @@ export function mount(body, winCtx) {
     for (const a of all) {
       const row = document.createElement('div');
       row.className = 'st-account-row';
-      row.innerHTML = `<span class="st-account-avatar"></span><span class="fx-grow"><b class="st-account-name"></b><span class="st-hint">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt} · ${accounts.hasSlot(a.id) ? '💾 sauvegarde présente' : '⚠️ sans sauvegarde'}${a.id === (cur && cur.id) ? ' · <b>actif</b>' : ''}</span></span><span class="st-account-actions"></span>`;
+      row.innerHTML = `<span class="st-account-avatar"></span><span class="fx-grow"><b class="st-account-name"></b><span class="st-hint">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt} · ${accounts.hasSlot(a.id) ? '💾 sauvegarde présente' : '⚠️ sans sauvegarde'}${a.remote ? ` · ☁️ synchro${a.remote.enc ? ' 🔐 chiffrée' : ''}` : ''}${a.id === (cur && cur.id) ? ' · <b>actif</b>' : ''}</span></span><span class="st-account-actions"></span>`;
       row.querySelector('.st-account-avatar').textContent = (a.name.trim()[0] || 'A').toUpperCase();
       row.querySelector('.st-account-name').textContent = a.name;
       const actions = row.querySelector('.st-account-actions');
@@ -326,8 +330,104 @@ export function mount(body, winCtx) {
       actions.append(connect, del);
       listEl.appendChild(row);
     }
+    renderRemote();
+  }
+  // ---- synchro multi-appareils du compte actif (gist privé, chiffré en option) ----
+  function renderRemote() {
+    const box = app.querySelector('.st-remote-box');
+    const cur = accounts.getCurrentAccount();
+    const r = cur && cur.remote;
+    if (!r) {
+      box.innerHTML = '<p class="st-hint">Ce compte n\'est pas synchronisé. Connectez-vous depuis un autre appareil via l\'écran de verrouillage (🌐), ou utilisez la synchro Gist ci-dessus.</p>';
+      return;
+    }
+    if (!r.token) {
+      box.innerHTML = `<p class="st-hint">☁️ Gist <code>${r.gistId}</code>${r.enc ? ' 🔐 chiffré' : ''} — <b>token non mémorisé sur cet appareil</b> : reconnectez-vous depuis l'écran de verrouillage pour activer la synchro auto.</p>`;
+    }
+    const lastSync = r.lastSync ? new Date(r.lastSync).toLocaleString('fr-FR') : 'jamais';
+    box.innerHTML = `
+      <div class="st-field"><span>Gist synchronisé</span><span class="st-remote-gist">☁️ ${r.gistId}${r.enc ? ' · 🔐 AES-GCM chiffré' : ' · en clair (gist privé)'}</span></div>
+      <div class="st-field"><span>Dernière synchro</span><span class="st-remote-sync">${lastSync}${r.lastError ? ` · ⚠️ ${r.lastError.slice(0, 120)}` : ''}</span></div>
+      <label class="st-field st-toggle"><span>Synchronisation automatique (envoi après chaque modification, récupération au démarrage)</span><input class="st-rsync-auto" type="checkbox" ${r.autoSync !== false ? 'checked' : ''} /></label>
+      <div class="st-actions">
+        <button class="st-btn primary st-rsync-push">🔄 Envoyer maintenant</button>
+        <button class="st-btn st-rsync-pull">⬇️ Récupérer la version distante</button>
+        <button class="st-btn danger st-rsync-detach">Détacher la synchro</button>
+      </div>
+      <div class="st-remote-status st-hint"></div>
+    `;
+    const statusEl = box.querySelector('.st-remote-status');
+    const setSt = (txt, ok) => { statusEl.textContent = txt; statusEl.style.color = ok === true ? '#4ade80' : ok === false ? '#ff8fa3' : ''; };
+    const remoteNow = () => (accounts.getCurrentAccount() || {}).remote;
+    box.querySelector('.st-rsync-auto').addEventListener('change', (ev) => {
+      const cur2 = accounts.getCurrentAccount();
+      if (cur2 && cur2.remote) accounts.updateAccount(cur2.id, { remote: { ...cur2.remote, autoSync: ev.target.checked } });
+      winCtx.account = accounts.getCurrentAccount();
+    });
+    box.querySelector('.st-rsync-detach').addEventListener('click', () => {
+      const cur2 = accounts.getCurrentAccount();
+      if (!cur2 || !cur2.remote) return;
+      if (!window.confirm('Détacher la synchro GitHub de ce compte ? Le gist privé reste sur votre compte GitHub, seule la liaison locale est supprimée.')) return;
+      accounts.updateAccount(cur2.id, { remote: undefined });
+      winCtx.account = accounts.getCurrentAccount();
+      renderAccounts();
+    });
+    box.querySelector('.st-rsync-push').addEventListener('click', async () => {
+      const rem = remoteNow();
+      if (!rem || !rem.token) { setSt('❌ Token non mémorisé : reconnectez-vous depuis l\'écran de verrouillage (🌐).', false); return; }
+      setSt('Envoi vers GitHub…');
+      try {
+        const json = exportSave({ settings: winCtx.settings, fs: winCtx.vfs });
+        let pw = rem.pw || null;
+        if (rem.enc && !pw) {
+          pw = window.prompt('Mot de passe de synchro (gist chiffré) :');
+          if (!pw) { setSt('❌ Mot de passe requis.', false); return; }
+        }
+        const res = await remotePush({ token: rem.token, gistId: rem.gistId, saveJson: json, password: rem.enc ? pw : null });
+        accounts.updateAccount(cur.id, { remote: { ...rem, lastSync: new Date().toISOString(), lastError: '' } });
+        winCtx.account = accounts.getCurrentAccount();
+        setSt(`✅ Envoyé dans le gist ${res.id} (${res.updatedAt})${rem.enc ? ' — 🔐 chiffré' : ''}`, true);
+        renderAccounts();
+      } catch (e) {
+        accounts.updateAccount(cur.id, { remote: { ...rem, lastError: e.message } });
+        setSt('❌ ' + e.message, false);
+        renderAccounts();
+      }
+    });
+    box.querySelector('.st-rsync-pull').addEventListener('click', async () => {
+      const rem = remoteNow();
+      if (!rem || !rem.token) { setSt('❌ Token non mémorisé : reconnectez-vous depuis l\'écran de verrouillage (🌐).', false); return; }
+      setSt('Lecture de la version distante…');
+      try {
+        const meta = await remotePullMeta({ token: rem.token, gistId: rem.gistId });
+        let pw = rem.pw || null;
+        if (meta.enc && !pw) {
+          pw = window.prompt('Mot de passe de synchro (gist chiffré) :');
+          if (!pw) { setSt('❌ Mot de passe requis.', false); return; }
+        }
+        const login = await remoteLogin({ token: rem.token, gistId: rem.gistId, password: meta.enc ? pw : null });
+        const localJson = winCtx.accountId ? accounts.loadSlot(winCtx.accountId) : loadAutosave();
+        let localSavedAt = null;
+        try { localSavedAt = localJson ? JSON.parse(localJson).savedAt : null; } catch { /* noop */ }
+        if (login.savedAt && localSavedAt && login.savedAt <= localSavedAt) {
+          setSt(`ℹ️ La version locale (${localSavedAt}) est aussi récente que la distante (${login.savedAt}) — rien à faire.`, true);
+          accounts.updateAccount(cur.id, { remote: { ...rem, lastSync: new Date().toISOString(), lastError: '' } });
+          return;
+        }
+        const restored = winCtx.restoreSaveJson(login.saveJson);
+        accounts.updateAccount(cur.id, { remote: { ...rem, lastSync: new Date().toISOString(), lastError: '' } });
+        setSt(`✅ Version distante récupérée (${login.savedAt}) — rechargement…`, true);
+        winCtx.notify(`☁️ Compte « ${restored.settings.userName || '…'} » restauré depuis GitHub — rechargement…`, 'save', 6000);
+        setTimeout(() => location.reload(), 900);
+      } catch (e) {
+        accounts.updateAccount(cur.id, { remote: { ...rem, lastError: e.message } });
+        setSt('❌ ' + e.message, false);
+        renderAccounts();
+      }
+    });
   }
   renderAccounts();
+  renderRemote();
 
   app.querySelector('.st-newacc').addEventListener('click', () => {
     const name = app.querySelector('.st-newacc-name').value;
@@ -380,9 +480,11 @@ export function mount(body, winCtx) {
     ghStatusSet('Envoi de la sauvegarde vers GitHub…');
     try {
       const json = exportSave({ settings: winCtx.settings, fs: winCtx.vfs });
+      const pw = app.querySelector('.st-gh-pw').value.trim();
+      const payload = pw ? await encryptSave(json, pw) : json;
       const gistId = app.querySelector('.st-gh-gist').textContent.match(/^[a-f0-9]{20,}$/) ? app.querySelector('.st-gh-gist').textContent : null;
-      const r = await accounts.gistPush(ghToken(), json, gistId);
-      ghStatusSet(`✅ Sauvegarde envoyée dans le gist privé ${r.id} (${r.updatedAt}) — ${r.url}`, true);
+      const r = await accounts.gistPush(ghToken(), payload, gistId);
+      ghStatusSet(`✅ Sauvegarde envoyée dans le gist privé ${r.id} (${r.updatedAt})${pw ? ' — 🔐 chiffrée AES-GCM' : ''} — ${r.url}`, true);
       app.querySelector('.st-gh-gist').textContent = r.id;
       winCtx.notify('☁️ Sauvegarde envoyée sur GitHub (gist privé)', 'success', 6000);
     } catch (e) {
@@ -401,7 +503,13 @@ export function mount(body, winCtx) {
         app.querySelector('.st-gh-gist').textContent = id;
       }
       const r = await accounts.gistPull(ghToken(), id);
-      const restored = winCtx.restoreSaveJson(r.json); // vérifie empreinte + version, écrit le slot
+      let json = r.json;
+      if (isEncryptedPayload(json)) {
+        const pw = app.querySelector('.st-gh-pw').value.trim() || window.prompt('Mot de passe de synchro (gist chiffré) :');
+        if (!pw) throw new Error('Mot de passe de synchro requis pour lire ce gist chiffré.');
+        json = await decryptSave(json, pw);
+      }
+      const restored = winCtx.restoreSaveJson(json); // vérifie empreinte + version, écrit le slot
       ghStatusSet(`✅ Sauvegarde récupérée (gist ${id}, modifiée le ${r.updatedAt}) — rechargement…`, true);
       winCtx.notify(`☁️ Compte « ${restored.settings.userName || '…'} » restauré depuis GitHub — rechargement…`, 'save', 6000);
       setTimeout(() => location.reload(), 900);
