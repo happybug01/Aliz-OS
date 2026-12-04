@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.13.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.14.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.13.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.14.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -445,4 +445,17 @@ test('v1.13.0 : analyse .exe/.dmg (rapport, jamais exécutés) + « Android 7 mi
   assert.ok(devSrc.includes('.exe,.dll,.sys,.dmg,.msi'), 'import .exe/.dmg/.msi accepté');
   assert.ok(devSrc.includes('importBinaryFile') && devSrc.includes('analyzeBinary'), 'rapport binaire dans le Studio Dev');
   assert.ok(devSrc.includes('Minimum supporté : Android 7 (API 24)'), 'mention affichée dans le rapport APK');
+});
+
+test('v1.14.0 : onglet « Importer » — galerie de formats avec descriptions et tests intégrés', async () => {
+  const s = await readFile(join(ROOT, 'src/core/samples.js'), 'utf8');
+  assert.ok(s.includes('export const IMPORT_FORMATS'), 'galerie de formats');
+  assert.ok(s.includes('export async function runImportTest'), 'tests intégrés exécutables');
+  assert.ok(s.includes('export function buildSample'), 'fabrique d’exemples intégrés');
+  const devSrc = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(devSrc.includes('dev-tab') && devSrc.includes('data-view="import"'), 'vrai onglet Importer');
+  assert.ok(devSrc.includes('imp-grid') && devSrc.includes('imp-test'), 'cartes + bouton Tester');
+  assert.ok(devSrc.includes('renderImportGallery'), 'galerie rendue');
+  const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.dev-tabs', '.dev-pane-import', '.imp-grid', '.imp-card', '.imp-test-result']) assert.ok(fs.includes(cls), `classe ${cls}`);
 });

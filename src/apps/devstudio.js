@@ -9,6 +9,7 @@ import { downloadTextFile } from '../ui/saveui.js';
 import { scanAppCode, levelLabel, levelClass, LEVELS, isVerifiedScan, computeScore } from '../core/security.js';
 import { parseApk, buildHybridAppCode, PERMISSION_RISKS } from '../core/apk.js';
 import { analyzeBinary, detectFormat, BINARY_EXTENSIONS } from '../core/binfmt.js';
+import { IMPORT_FORMATS, runImportTest } from '../core/samples.js';
 import { mkdir, writeFile } from '../core/vfs.js';
 
 // ---- Modèles d'apps (pas de backticks imbriqués : concaténation) ----
@@ -112,7 +113,10 @@ export function mount(body, winCtx) {
       <strong class="st-title">Studio Dev</strong>
       <select class="fx-input dev-tpl" title="Partir d’un modèle"></select>
       <button class="fe-btn dev-pv-toggle" title="Afficher/masquer l’aperçu en direct">👁 Aperçu</button>
-      <button class="fe-btn dev-import" title="Importer un paquet .alizapp.json ou un .apk/.zip">📥 Importer</button>
+      <span class="dev-tabs">
+        <button class="fe-btn dev-tab active" data-view="studio">✏️ Studio</button>
+        <button class="fe-btn dev-tab" data-view="import">📥 Importer</button>
+      </span>
       <input type="file" class="dev-file" accept=".json,.alizapp.json,.apk,.zip,.exe,.dll,.sys,.dmg,.msi,application/json,application/zip,application/vnd.android.package-archive,application/x-msdownload,application/x-apple-diskimage" hidden>
       <span class="fx-spacer"></span>
       <span class="fx-muted">publiez vos apps dans le Store 🛍️</span>
@@ -146,7 +150,6 @@ export function mount(body, winCtx) {
             </div>
             <div class="dev-lint" hidden></div>
             <div class="dev-scan" hidden></div>
-            <div class="dev-apk-report" hidden></div>
           </div>
           <details class="dev-api">
             <summary>📖 Référence rapide de l’API <code>winCtx</code></summary>
@@ -171,6 +174,17 @@ export function mount(body, winCtx) {
             <span class="fx-muted dev-status"></span>
           </div>
         </div>
+      </div>
+      <div class="dev-pane-import" hidden>
+        <div class="st-section-title">📥 Importer un fichier</div>
+        <p class="fx-muted">Le fichier est analysé localement (rien ne quitte l’OS) : paquets Aliz-OS publiés après scan, APK hybrides convertis, APK natifs / .exe / .dmg / .msi audités sans être exécutés.</p>
+        <div class="fx-toolbar">
+          <button class="fe-btn dev-import primary">📥 Choisir un fichier…</button>
+          <span class="fx-muted">.alizapp.json · .apk · .zip · .exe · .dll · .dmg · .msi</span>
+        </div>
+        <div class="dev-apk-report" hidden></div>
+        <div class="st-section-title">🧪 Formats supportés — cliquez sur « Tester » pour lancer l’analyseur sur un exemple intégré</div>
+        <div class="imp-grid"></div>
       </div>
       <div class="dev-preview-pane" hidden>
         <div class="fx-toolbar">
@@ -551,11 +565,71 @@ export function mount(body, winCtx) {
     winCtx.notify(`🖥 « ${f.name} » analysé : binaire ${report.format.toUpperCase()} non exécutable dans un navigateur — voir le rapport`, 'info', 8000);
   }
 
+  // ---- onglets Studio / Importer ----
+  const studioCol = root.querySelector('.dev-col');
+  const importPane = root.querySelector('.dev-pane-import');
+  function setView(view) {
+    const isImport = view === 'import';
+    importPane.hidden = !isImport;
+    studioCol.style.display = isImport ? 'none' : '';
+    if (!isImport) pvPane.hidden = true;
+    root.querySelectorAll('.dev-tab').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  }
+  root.querySelectorAll('.dev-tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+
+  // galerie des formats importables + tests intégrés
+  function renderImportGallery() {
+    const grid = root.querySelector('.imp-grid');
+    grid.innerHTML = '';
+    for (const fmt of IMPORT_FORMATS) {
+      const card = document.createElement('div');
+      card.className = 'imp-card';
+      card.innerHTML = `
+        <div class="imp-head"><span class="imp-icon">${fmt.icon}</span><div class="fx-grow">
+          <div class="imp-title"></div>
+          <div class="fx-muted imp-ext">${fmt.ext}</div>
+        </div><span class="sec-badge ${fmt.resultClass}">${fmt.result}</span></div>
+        <p class="imp-desc"></p>
+        <div class="fx-toolbar">
+          <button class="fe-btn imp-test">🧪 Tester avec l’exemple intégré</button>
+          <span class="fx-muted imp-test-status"></span>
+        </div>
+        <div class="imp-test-result" hidden></div>
+      `;
+      card.querySelector('.imp-title').textContent = fmt.title;
+      card.querySelector('.imp-desc').textContent = fmt.desc;
+      const btn = card.querySelector('.imp-test');
+      const status = card.querySelector('.imp-test-status');
+      const out = card.querySelector('.imp-test-result');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        status.textContent = 'test en cours…';
+        try {
+          const r = await runImportTest(fmt.testId);
+          out.hidden = false;
+          out.className = 'imp-test-result ' + (r.ok ? 'ok' : 'ko');
+          out.textContent = `${r.ok ? '✅ TEST OK' : '❌ TEST ÉCHOUÉ'} (${r.ms} ms) — ${r.summary}`;
+          status.textContent = r.ok ? '✅ OK' : '❌ échec';
+        } catch (e) {
+          out.hidden = false;
+          out.className = 'imp-test-result ko';
+          out.textContent = '❌ ' + (e.message || e);
+          status.textContent = '❌ erreur';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      grid.appendChild(card);
+    }
+  }
+  renderImportGallery();
+
   root.querySelector('.dev-import').addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
     fileInput.value = '';
     if (!f) return;
+    setView('import'); // affiche le rapport dans l’onglet Importer
     if (/\.(apk|zip)$/i.test(f.name)) {
       importApkFile(f);
       return;

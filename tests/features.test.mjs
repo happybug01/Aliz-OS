@@ -1314,3 +1314,32 @@ test('apk : mention explicite « Minimum supporté : Android 7 (API 24) »', () 
   assert.ok(/Minimum supporté : Android 7 \(API 24\)/.test(c.minSupportedText));
   assert.ok(/Android 7/.test(c.rangeText) && /Android 16/.test(c.rangeText));
 });
+
+// ---- v1.14.0 : onglet « Importer » avec galerie de formats + tests intégrés ----
+import * as samples from '../src/core/samples.js';
+
+test('samples : galerie IMPORT_FORMATS + runImportTest sur chaque exemple intégré', async () => {
+  assert.ok(samples.IMPORT_FORMATS.length >= 6, 'au moins 6 formats documentés');
+  const ids = samples.IMPORT_FORMATS.map((f) => f.testId);
+  for (const id of ['alizapp', 'apk-hybrid', 'apk-native', 'exe', 'dmg', 'msi']) assert.ok(ids.includes(id), `format ${id} présent`);
+  for (const fmt of samples.IMPORT_FORMATS) {
+    assert.ok(fmt.desc && fmt.result && fmt.icon && fmt.ext, `métadonnées complètes pour ${fmt.id}`);
+    const r = await samples.runImportTest(fmt.testId);
+    assert.ok(r.ok, `test intégré ${fmt.testId} OK : ${r.summary}`);
+    assert.ok(typeof r.ms === 'number');
+  }
+  // détails clés
+  const hybrid = await samples.runImportTest('apk-hybrid');
+  assert.ok(/hybrid-web/.test(hybrid.summary) && /fichiers web extraits/.test(hybrid.summary));
+  assert.ok(/Android 7 \(API 24\)/.test(hybrid.summary), 'mention Android 7 minimum dans le test APK');
+  const natif = await samples.runImportTest('apk-native');
+  assert.ok(/android-native/.test(natif.summary) && /très ancien/.test(natif.summary), 'vieux APK natif signalé');
+  const exe = await samples.runImportTest('exe');
+  assert.ok(/x64/.test(exe.summary) && /non exécutable/.test(exe.summary));
+  // buildZipStored : le zip fabriqué est relisable par parseZip
+  const z = apk.buildZipStored([{ name: 'a.txt', data: 'hello zip' }]);
+  const entries = apk.parseZip(z);
+  assert.equal(entries[0].name, 'a.txt');
+  const data = await apk.extractEntry(z, entries[0]);
+  assert.equal(new TextDecoder().decode(data), 'hello zip');
+});
