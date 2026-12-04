@@ -1343,3 +1343,105 @@ test('samples : galerie IMPORT_FORMATS + runImportTest sur chaque exemple intég
   const data = await apk.extractEntry(z, entries[0]);
   assert.equal(new TextDecoder().decode(data), 'hello zip');
 });
+
+// ---- v1.15.0 : système de comptes (localStorage + PIN + synchro Gist GitHub) ----
+const __lsStore = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (__lsStore.has(k) ? __lsStore.get(k) : null),
+  setItem: (k, v) => { __lsStore.set(k, String(v)); },
+  removeItem: (k) => { __lsStore.delete(k); }
+};
+import * as accounts from '../src/core/accounts.js';
+
+test('accounts : comptes locaux, PIN, slots de sauvegarde, compte courant', () => {
+  __lsStore.clear();
+  assert.deepEqual(accounts.listAccounts(), []);
+  assert.throws(() => accounts.createAccount(''), /nom/i);
+  assert.throws(() => accounts.createAccount('X', '12'), /PIN/i);
+  const a = accounts.createAccount('Alice', '1234');
+  assert.ok(a.id.startsWith('acc-'));
+  assert.equal(a.hasPin, true);
+  assert.ok(accounts.verifyAccountPin(a, '1234'));
+  assert.ok(!accounts.verifyAccountPin(a, '0000'));
+  const b = accounts.createAccount('Bob'); // sans PIN
+  assert.equal(b.hasPin, false);
+  assert.ok(accounts.verifyAccountPin(b, ''));
+  assert.equal(accounts.listAccounts().length, 2);
+  // slots
+  assert.equal(accounts.hasSlot(a.id), false);
+  assert.equal(accounts.saveSlot('acc-inconnu', '{}'), false);
+  assert.ok(accounts.saveSlot(a.id, '{"x":1}'));
+  assert.ok(accounts.hasSlot(a.id));
+  assert.equal(accounts.loadSlot(a.id), '{"x":1}');
+  // compte courant
+  assert.equal(accounts.getCurrentAccountId(), null);
+  assert.equal(accounts.setCurrentAccount('acc-inconnu'), false);
+  assert.ok(accounts.setCurrentAccount(a.id));
+  assert.equal(accounts.getCurrentAccountId(), a.id);
+  assert.equal(accounts.getCurrentAccount().name, 'Alice');
+  // delete : nettoie slot + courant
+  accounts.deleteAccount(a.id);
+  assert.equal(accounts.getCurrentAccountId(), null);
+  assert.equal(accounts.hasSlot(a.id), false);
+  assert.equal(accounts.listAccounts().length, 1);
+  // sanitize
+  assert.equal(accounts.sanitizeAccount(null), null);
+  assert.equal(accounts.sanitizeAccount({ id: 'x', name: '' }), null);
+  assert.equal(accounts.sanitizeAccount({ id: 'acc-abcdef', name: 'A' }).name, 'A');
+});
+
+test('accounts : token GitHub + gist push/pull/find avec fetch mocké', async () => {
+  assert.ok(accounts.isTokenShapeValid('ghp_' + 'a'.repeat(36)));
+  assert.ok(accounts.isTokenShapeValid('github_pat_' + 'a'.repeat(30)));
+  assert.ok(!accounts.isTokenShapeValid('hello'));
+  await assert.rejects(() => accounts.gistPush('bad-token', '{}', null, async () => { throw new Error('ne doit pas être appelé'); }), /token invalide/i);
+
+  const calls = [];
+  const mockFetch = async (url, opts = {}) => {
+    calls.push({ url, method: opts.method || 'GET', body: opts.body, auth: opts.headers && opts.headers.Authorization });
+    if (url.includes('/gists') && !url.includes('/gists/') && (!opts.method || opts.method === 'GET')) {
+      return { ok: true, status: 200, json: async () => [{ id: 'gist123', description: 'Aliz-OS — sauvegarde de compte (privée)', updated_at: '2026-12-04', html_url: 'https://gist.github.com/gist123', files: { 'alizeos.json': { content: '{}' } } }] };
+    }
+    if (url.includes('/gists') && !url.includes('/gists/') && opts.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      return { ok: true, status: 201, json: async () => ({ id: 'gistNew', html_url: 'https://gist.github.com/gistNew', updated_at: '2026-12-04', ...body }) };
+    }
+    if (url.includes('/gists/gist123') && opts.method === 'PATCH') {
+      return { ok: true, status: 200, json: async () => ({ id: 'gist123', html_url: 'https://gist.github.com/gist123', updated_at: '2026-12-05' }) };
+    }
+    if (url.includes('/gists/gist123')) {
+      return { ok: true, status: 200, json: async () => ({ id: 'gist123', updated_at: '2026-12-04', html_url: 'u', files: { 'alizeos.json': { content: '{"app":"alizeos"}' } } }) };
+    }
+    return { ok: false, status: 404, json: async () => ({ message: 'Not Found' }) };
+  };
+  const token = 'ghp_' + 'a'.repeat(36);
+
+  const found = await accounts.gistFind(token, mockFetch);
+  assert.equal(found.id, 'gist123');
+  assert.ok(calls[0].auth.includes(token));
+
+  const pushed = await accounts.gistPush(token, '{"v":1}', null, mockFetch);
+  assert.equal(pushed.id, 'gistNew');
+  const post = calls.find((c) => c.method === 'POST');
+  const postBody = JSON.parse(post.body);
+  assert.equal(postBody.public, false, 'gist privé');
+  assert.ok(postBody.files['alizeos.json'].content.includes('"v":1'));
+  assert.ok(postBody.description.includes('Aliz-OS'));
+
+  const upd = await accounts.gistPush(token, '{"v":2}', 'gist123', mockFetch);
+  assert.equal(upd.id, 'gist123');
+  assert.ok(calls.some((c) => c.method === 'PATCH' && c.url.includes('gist123')));
+
+  const pulled = await accounts.gistPull(token, 'gist123', mockFetch);
+  assert.equal(pulled.json, '{"app":"alizeos"}');
+
+  // 401 -> message clair
+  const mock401 = async () => ({ ok: false, status: 401, json: async () => ({ message: 'Bad credentials' }) });
+  await assert.rejects(() => accounts.gistPull(token, 'gist123', mock401), /401|invalide/i);
+
+  // token persistant
+  accounts.saveGhToken(token);
+  assert.equal(accounts.loadGhToken(), token);
+  accounts.clearGhToken();
+  assert.equal(accounts.loadGhToken(), '');
+});

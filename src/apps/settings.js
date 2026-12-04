@@ -5,6 +5,8 @@ import { loadAutosave } from '../ui/storage.js';
 import { importSave } from '../core/save.js';
 import { OS_VERSION } from '../core/seed.js';
 import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
+import * as accounts from '../core/accounts.js';
+import { exportSave } from '../core/save.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -16,6 +18,7 @@ export function mount(body, winCtx) {
       <button data-tab="navigateur" class="st-tab">🌐 Navigateur</button>
       <button data-tab="securite" class="st-tab">🔐 Sécurité</button>
       <button data-tab="sauvegarde" class="st-tab">💾 Sauvegarde</button>
+      <button data-tab="compte" class="st-tab">🔑 Compte</button>
       <button data-tab="systeme" class="st-tab">🖥️ Système</button>
     </nav>
     <div class="st-panels">
@@ -80,6 +83,30 @@ export function mount(body, winCtx) {
           <button class="st-btn danger st-reset">🗑️ Réinitialiser Aliz-OS</button>
           <p class="st-hint">Efface la sauvegarde automatique de ce navigateur et recharge un système neuf. Pensez à télécharger votre sauvegarde avant !</p>
         </div>
+      </section>
+      <section class="st-panel" data-panel="compte" hidden>
+        <h2>🔑 Compte & récupération</h2>
+        <p class="st-hint">Un <b>compte local</b> garde une sauvegarde complète de votre Aliz-OS dans ce navigateur (protégée par code PIN en option) : reconnectez-vous dessus à tout moment, même hors ligne. La <b>synchro Gist GitHub</b> envoie votre <code>.alizeos.json</code> dans un Gist <b>privé</b> de VOTRE compte GitHub (vous collez votre propre token, scope « gist ») : ainsi vous récupérez votre OS sur n'importe quelle machine.</p>
+        <div class="st-field"><span>Compte actuel</span><span class="st-cur-account">—</span></div>
+        <h3>Comptes locaux</h3>
+        <div class="st-account-list"></div>
+        <div class="st-actions">
+          <input class="st-newacc-name" type="text" maxlength="30" placeholder="Nom du compte" />
+          <input class="st-newacc-pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN (optionnel)" />
+          <button class="st-btn primary st-newacc">＋ Créer un compte</button>
+        </div>
+        <p class="st-hint">Créer un compte enregistre la session actuelle dans son propre emplacement.</p>
+        <h3>☁️ Synchro GitHub (Gist privé)</h3>
+        <div class="st-field"><span>Token GitHub (scope « gist »)</span><input class="st-gh-token" type="password" placeholder="ghp_… / github_pat_…" autocomplete="off" /></div>
+        <label class="st-field st-toggle"><span>Se souvenir du token dans ce navigateur</span><input class="st-gh-remember" type="checkbox" /></label>
+        <div class="st-field"><span>Gist détecté</span><span class="st-gh-gist">—</span></div>
+        <div class="st-actions">
+          <button class="st-btn primary st-gh-push">💾 Envoyer ma sauvegarde sur GitHub</button>
+          <button class="st-btn st-gh-pull">📥 Récupérer depuis GitHub</button>
+          <button class="st-btn st-gh-find">🔍 Détecter mon gist</button>
+        </div>
+        <div class="st-gh-status st-hint"></div>
+        <p class="st-hint">⚠️ Le token sert uniquement à appeler <code>api.github.com</code> (jamais envoyé ailleurs). Le gist créé est <b>privé</b>. Sans compte, la sauvegarde portable <code>.alizeos.json</code> (onglet Sauvegarde) fait le même travail manuellement.</p>
       </section>
       <section class="st-panel" data-panel="systeme" hidden>
         <h2>Système</h2>
@@ -249,6 +276,139 @@ export function mount(body, winCtx) {
     });
     blockedModeEl.appendChild(b);
   }
+
+  // ---- panneau Compte : comptes locaux + synchro Gist GitHub ----
+  function renderAccounts() {
+    const cur = accounts.getCurrentAccount();
+    app.querySelector('.st-cur-account').textContent = cur
+      ? `👤 ${cur.name}${cur.hasPin ? ' 🔒' : ''} (${cur.id})`
+      : 'aucun — session par défaut de ce navigateur';
+    const listEl = app.querySelector('.st-account-list');
+    listEl.innerHTML = '';
+    const all = accounts.listAccounts();
+    if (!all.length) {
+      listEl.innerHTML = '<p class="st-hint">Aucun compte local pour le moment.</p>';
+      return;
+    }
+    for (const a of all) {
+      const row = document.createElement('div');
+      row.className = 'st-account-row';
+      row.innerHTML = `<span class="st-account-avatar"></span><span class="fx-grow"><b class="st-account-name"></b><span class="st-hint">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt} · ${accounts.hasSlot(a.id) ? '💾 sauvegarde présente' : '⚠️ sans sauvegarde'}${a.id === (cur && cur.id) ? ' · <b>actif</b>' : ''}</span></span><span class="st-account-actions"></span>`;
+      row.querySelector('.st-account-avatar').textContent = (a.name.trim()[0] || 'A').toUpperCase();
+      row.querySelector('.st-account-name').textContent = a.name;
+      const actions = row.querySelector('.st-account-actions');
+      const connect = document.createElement('button');
+      connect.className = 'st-btn primary';
+      connect.textContent = '🔓 Se connecter';
+      connect.addEventListener('click', () => {
+        if (a.hasPin) {
+          const pin = window.prompt(`Code PIN du compte « ${a.name} » :`);
+          if (pin === null) return;
+          if (!accounts.verifyAccountPin(a, pin)) {
+            winCtx.notify('Code PIN incorrect.', 'error');
+            return;
+          }
+        }
+        accounts.setCurrentAccount(a.id);
+        winCtx.notify(`Connexion au compte « ${a.name} »… rechargement`, 'info', 3000);
+        setTimeout(() => location.reload(), 600);
+      });
+      const del = document.createElement('button');
+      del.className = 'st-btn danger';
+      del.textContent = '🗑';
+      del.title = 'Supprimer ce compte et sa sauvegarde';
+      del.addEventListener('click', () => {
+        if (!window.confirm(`Supprimer le compte « ${a.name} » ET sa sauvegarde locale ?`)) return;
+        accounts.deleteAccount(a.id);
+        winCtx.notify(`Compte « ${a.name} » supprimé`, 'info');
+        renderAccounts();
+      });
+      actions.append(connect, del);
+      listEl.appendChild(row);
+    }
+  }
+  renderAccounts();
+
+  app.querySelector('.st-newacc').addEventListener('click', () => {
+    const name = app.querySelector('.st-newacc-name').value;
+    const pin = app.querySelector('.st-newacc-pin').value;
+    try {
+      const acc = accounts.createAccount(name, pin || null);
+      // enregistre la session actuelle dans le slot du nouveau compte
+      const json = exportSave({ settings: winCtx.settings, fs: winCtx.vfs });
+      accounts.saveSlot(acc.id, json);
+      app.querySelector('.st-newacc-name').value = '';
+      app.querySelector('.st-newacc-pin').value = '';
+      winCtx.notify(`Compte « ${acc.name} » créé 💾 (session actuelle copiée dedans)`, 'success', 6000);
+      renderAccounts();
+    } catch (e) {
+      winCtx.notify(e.message, 'error');
+    }
+  });
+
+  // synchro Gist
+  const ghTokenEl = app.querySelector('.st-gh-token');
+  const ghStatus = app.querySelector('.st-gh-status');
+  ghTokenEl.value = accounts.loadGhToken();
+  app.querySelector('.st-gh-remember').checked = !!accounts.loadGhToken();
+  function ghToken() {
+    const t = ghTokenEl.value.trim();
+    if (app.querySelector('.st-gh-remember').checked) accounts.saveGhToken(t);
+    else accounts.clearGhToken();
+    return t;
+  }
+  function ghStatusSet(msg, ok) {
+    ghStatus.textContent = msg;
+    ghStatus.style.color = ok === true ? '#4ade80' : ok === false ? '#ff8fa3' : '';
+  }
+  app.querySelector('.st-gh-find').addEventListener('click', async () => {
+    ghStatusSet('Détection du gist Aliz-OS…');
+    try {
+      const found = await accounts.gistFind(ghToken());
+      if (found) {
+        ghStatusSet(`✅ Gist trouvé : ${found.id} (modifié le ${found.updatedAt}) — ${found.url}`, true);
+        app.querySelector('.st-gh-gist').textContent = found.id;
+      } else {
+        ghStatusSet('Aucun gist Aliz-OS trouvé — il sera créé au premier envoi.', false);
+        app.querySelector('.st-gh-gist').textContent = 'sera créé au premier envoi';
+      }
+    } catch (e) {
+      ghStatusSet('❌ ' + e.message, false);
+    }
+  });
+  app.querySelector('.st-gh-push').addEventListener('click', async () => {
+    ghStatusSet('Envoi de la sauvegarde vers GitHub…');
+    try {
+      const json = exportSave({ settings: winCtx.settings, fs: winCtx.vfs });
+      const gistId = app.querySelector('.st-gh-gist').textContent.match(/^[a-f0-9]{20,}$/) ? app.querySelector('.st-gh-gist').textContent : null;
+      const r = await accounts.gistPush(ghToken(), json, gistId);
+      ghStatusSet(`✅ Sauvegarde envoyée dans le gist privé ${r.id} (${r.updatedAt}) — ${r.url}`, true);
+      app.querySelector('.st-gh-gist').textContent = r.id;
+      winCtx.notify('☁️ Sauvegarde envoyée sur GitHub (gist privé)', 'success', 6000);
+    } catch (e) {
+      ghStatusSet('❌ ' + e.message, false);
+    }
+  });
+  app.querySelector('.st-gh-pull').addEventListener('click', async () => {
+    ghStatusSet('Récupération depuis GitHub…');
+    try {
+      const gistId = app.querySelector('.st-gh-gist').textContent.match(/^[a-f0-9]{20,}$/) ? app.querySelector('.st-gh-gist').textContent : null;
+      let id = gistId;
+      if (!id) {
+        const found = await accounts.gistFind(ghToken());
+        if (!found) throw new Error('Aucun gist Aliz-OS trouvé sur ce compte GitHub.');
+        id = found.id;
+        app.querySelector('.st-gh-gist').textContent = id;
+      }
+      const r = await accounts.gistPull(ghToken(), id);
+      const restored = winCtx.restoreSaveJson(r.json); // vérifie empreinte + version, écrit le slot
+      ghStatusSet(`✅ Sauvegarde récupérée (gist ${id}, modifiée le ${r.updatedAt}) — rechargement…`, true);
+      winCtx.notify(`☁️ Compte « ${restored.settings.userName || '…'} » restauré depuis GitHub — rechargement…`, 'save', 6000);
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      ghStatusSet('❌ ' + e.message, false);
+    }
+  });
 
   function refreshSaveInfo() {
     const raw = loadAutosave();

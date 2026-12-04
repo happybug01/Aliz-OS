@@ -29,6 +29,7 @@ export function showLockScreen(container, userName, opts = {}) {
     <div class="lock-user">
       <div class="lock-avatar"></div>
       <div class="lock-name"></div>
+      <div class="lock-account"></div>
     </div>
     ${pinRequired ? `
       <form class="lock-pin-form">
@@ -41,6 +42,25 @@ export function showLockScreen(container, userName, opts = {}) {
   `;
   overlay.querySelector('.lock-name').textContent = userName;
   overlay.querySelector('.lock-avatar').textContent = (userName.trim()[0] || 'A').toUpperCase();
+  // compte actif + sélecteur de compte
+  const accEl = overlay.querySelector('.lock-account');
+  const accounts = Array.isArray(opts.accounts) ? opts.accounts : [];
+  if (opts.accountName) {
+    const cur = accounts.find((a) => a.name === opts.accountName);
+    accEl.innerHTML = `👤 <b class="lock-acc-name"></b>${cur && cur.hasPin ? ' 🔒' : ''}`;
+    accEl.querySelector('.lock-acc-name').textContent = opts.accountName;
+  }
+  if (accounts.length > 0 && typeof opts.onSwitchAccount === 'function') {
+    const sw = document.createElement('button');
+    sw.className = 'lock-switch fe-btn';
+    sw.type = 'button';
+    sw.textContent = accounts.length > 1 || opts.accountName ? 'Changer de compte' : 'Comptes…';
+    sw.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      showAccountPicker(overlay, accounts, opts.accountName, opts.onSwitchAccount);
+    });
+    accEl.appendChild(sw);
+  }
   container.appendChild(overlay);
 
   const tick = () => {
@@ -114,4 +134,35 @@ export function showShutdownScreen(container, onPowerOn) {
     if (onPowerOn) onPowerOn();
   });
   return overlay;
+}
+
+// Petite fenêtre de sélection de compte au-dessus de l'écran de verrouillage
+function showAccountPicker(lockOverlay, accounts, currentName, onSwitch) {
+  if (lockOverlay.querySelector('.lock-picker')) return;
+  const picker = el('div', 'lock-picker');
+  picker.innerHTML = `
+    <div class="lock-picker-title">👤 Choisir un compte</div>
+    <div class="lock-picker-list"></div>
+    <button class="fe-btn lock-picker-close" type="button">✖ Fermer</button>
+  `;
+  const list = picker.querySelector('.lock-picker-list');
+  for (const a of accounts) {
+    const b = document.createElement('button');
+    b.className = 'lock-picker-acc' + (a.name === currentName ? ' current' : '');
+    b.type = 'button';
+    b.innerHTML = `<span class="lock-picker-avatar"></span><span class="fx-grow"><b class="lock-picker-name"></b><span class="fx-muted lock-picker-meta">${a.hasPin ? '🔒 code PIN' : 'sans PIN'} · créé le ${a.createdAt}</span></span>`;
+    b.querySelector('.lock-picker-avatar').textContent = (a.name.trim()[0] || 'A').toUpperCase();
+    b.querySelector('.lock-picker-name').textContent = a.name;
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onSwitch(a.id);
+    });
+    list.appendChild(b);
+  }
+  picker.querySelector('.lock-picker-close').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    picker.remove();
+  });
+  picker.addEventListener('click', (ev) => ev.stopPropagation());
+  lockOverlay.appendChild(picker);
 }

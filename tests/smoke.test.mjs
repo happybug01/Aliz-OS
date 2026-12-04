@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.14.0'), 'cache-bust v1.8.0');
+  assert.ok(idx.includes('v=1.15.0'), 'cache-bust v1.8.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.14.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.15.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -458,4 +458,23 @@ test('v1.14.0 : onglet « Importer » — galerie de formats avec descriptions e
   assert.ok(devSrc.includes('renderImportGallery'), 'galerie rendue');
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.dev-tabs', '.dev-pane-import', '.imp-grid', '.imp-card', '.imp-test-result']) assert.ok(fs.includes(cls), `classe ${cls}`);
+});
+
+test('v1.15.0 : système de comptes — comptes locaux à PIN, slots de sauvegarde, synchro Gist, sélecteur au verrouillage', async () => {
+  const acc = await readFile(join(ROOT, 'src/core/accounts.js'), 'utf8');
+  assert.ok(acc.includes('export function createAccount'), 'création de compte');
+  assert.ok(acc.includes('saveSlot') && acc.includes('loadSlot'), 'sauvegarde par compte (localStorage)');
+  assert.ok(acc.includes('export async function gistPush') && acc.includes('export async function gistPull'), 'sync Gist GitHub privé');
+  assert.ok(acc.includes('public: false'), 'gist privé');
+  assert.ok(acc.includes('hashPin'), 'PIN hashé');
+  const mainSrc = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('getCurrentAccountId') && mainSrc.includes('saveSlot'), 'boot/persist branchés sur le compte actif');
+  assert.ok(mainSrc.includes('restoreSaveJson'), 'restauration depuis un JSON (gist)');
+  const bootSrc = await readFile(join(ROOT, 'src/ui/boot.js'), 'utf8');
+  assert.ok(bootSrc.includes('lock-picker') && bootSrc.includes('onSwitchAccount'), 'sélecteur de compte au verrouillage');
+  const setSrc = await readFile(join(ROOT, 'src/apps/settings.js'), 'utf8');
+  assert.ok(setSrc.includes('data-tab="compte"'), 'panneau Compte dans les réglages');
+  assert.ok(setSrc.includes('st-gh-push') && setSrc.includes('st-gh-pull') && setSrc.includes('st-gh-find'), 'boutons synchro GitHub');
+  const fs = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
+  assert.ok(fs.includes('.lock-picker'), 'styles du sélecteur de compte');
 });

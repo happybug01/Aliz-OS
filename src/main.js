@@ -6,6 +6,7 @@ import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
 import { allApps } from './core/publisher.js';
 import { loadStoreState, isInstalled } from './core/store.js';
 import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
+import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot } from './core/accounts.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
 import { mountDesktop } from './ui/desktop.js';
 import { mountTaskbar } from './ui/taskbar.js';
@@ -25,16 +26,28 @@ import { writeFile, mkdir, joinPath, exists } from './core/vfs.js';
 const TASKBAR_H = () => (document.body.classList.contains('mobile') ? 64 : 52);
 
 function loadInitialState() {
+  // 1) compte actif : sa propre sauvegarde
+  const accId = getCurrentAccountId();
+  if (accId && hasSlot(accId)) {
+    const raw = loadSlot(accId);
+    try {
+      const restored = importSave(raw);
+      return { settings: restored.settings, vfs: restored.fs, fromSave: true, accountId: accId };
+    } catch (err) {
+      console.warn('Sauvegarde du compte illisible, repli sur l’autosave :', err);
+    }
+  }
+  // 2) repli : autosave classique
   const raw = loadAutosave();
   if (raw) {
     try {
       const restored = importSave(raw);
-      return { settings: restored.settings, vfs: restored.fs, fromSave: true };
+      return { settings: restored.settings, vfs: restored.fs, fromSave: true, accountId: null };
     } catch (err) {
       console.warn('Sauvegarde auto illisible, démarrage à neuf :', err);
     }
   }
-  return { settings: createSettings(), vfs: seedVfs(), fromSave: false };
+  return { settings: createSettings(), vfs: seedVfs(), fromSave: false, accountId: null };
 }
 
 function resolveDeviceMode(settings) {
@@ -50,6 +63,7 @@ function resolveDeviceMode(settings) {
 async function start() {
   const app = document.getElementById('app');
   const initial = loadInitialState();
+  const currentAccount = initial.accountId ? getCurrentAccount() : null;
 
   const bootEl = showBootScreen(app);
   await new Promise((r) => setTimeout(r, 1500));
@@ -85,13 +99,27 @@ async function start() {
     newDirOnDesktop: () => {}
   };
   ctx.deviceMode = resolveDeviceMode(ctx.settings);
+  ctx.accountId = initial.accountId || null;
+  ctx.account = currentAccount;
+  ctx.switchAccount = (id) => {
+    if (setCurrentAccount(id)) location.reload();
+  };
+  // restaure une sauvegarde fournie en JSON (ex : récupérée d'un Gist) puis recharge
+  ctx.restoreSaveJson = (json) => {
+    const restored = importSave(String(json)); // vérifie empreinte + version
+    const normalized = exportSave({ settings: restored.settings, fs: restored.fs });
+    if (ctx.accountId) saveSlot(ctx.accountId, normalized);
+    writeAutosave(normalized);
+    return restored;
+  };
   document.body.classList.add(ctx.deviceMode === 'mobile' ? 'mobile' : 'desktop');
 
   let saveTimer = null;
   function persistNow() {
     if (!ctx.settings.autosave) return false;
     const json = exportSave({ settings: ctx.settings, fs: ctx.vfs });
-    const ok = writeAutosave(json);
+    // compte actif -> slot du compte ; sinon autosave classique
+    const ok = ctx.accountId ? saveSlot(ctx.accountId, json) : writeAutosave(json);
     if (ok && taskbar) taskbar.setSavedIndicator(`💾 ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`);
     return ok;
   }
@@ -163,12 +191,17 @@ async function start() {
     showShutdownScreen(root, () => location.reload());
   };
 
+  const lockOpts = () => ({
+    pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
+    onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash),
+    accountName: ctx.account ? ctx.account.name : null,
+    accounts: listAccounts(),
+    onSwitchAccount: (id) => ctx.switchAccount(id)
+  });
+
   ctx.lock = async () => {
     persistNow();
-    await showLockScreen(app, ctx.settings.userName, {
-      pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
-      onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash)
-    });
+    await showLockScreen(app, ctx.settings.userName, lockOpts());
   };
 
   ctx.newFileOnDesktop = () => {
@@ -220,10 +253,7 @@ async function start() {
     }
   };
 
-  await showLockScreen(app, ctx.settings.userName, {
-    pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
-    onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash)
-  });
+  await showLockScreen(app, ctx.settings.userName, lockOpts());
 
   desktop = mountDesktop(ctx, app);
   toasts = mountToasts(app);
