@@ -177,12 +177,14 @@ export function mount(body, winCtx) {
       </div>
       <div class="dev-pane-import" hidden>
         <div class="st-section-title">📥 Importer un fichier</div>
-        <p class="fx-muted">Le fichier est analysé localement (rien ne quitte l’OS) : paquets Aliz-OS publiés après scan, APK hybrides convertis, APK natifs / .exe / .dmg / .msi audités sans être exécutés.</p>
+        <p class="fx-muted">Le fichier est analysé localement (rien ne quitte l’OS) : paquets Aliz-OS publiés après scan, APK hybrides convertis, APK natifs / .exe / .dmg / .msi audités sans être exécutés. 💡 <b>Tout ce que vous importez peut ensuite être rechargé dans l’onglet ✏️ Studio pour être codé/modifié</b> (bouton « ✏️ Ouvrir dans l’éditeur »).</p>
         <div class="fx-toolbar">
           <button class="fe-btn dev-import primary">📥 Choisir un fichier…</button>
+          <button class="fe-btn dev-goto-studio">✏️ Aller coder (onglet Studio)</button>
           <span class="fx-muted">.alizapp.json · .apk · .zip · .exe · .dll · .dmg · .msi</span>
         </div>
         <div class="dev-apk-report" hidden></div>
+        <div class="dev-import-result" hidden></div>
         <div class="st-section-title">🧪 Formats supportés — cliquez sur « Tester » pour lancer l’analyseur sur un exemple intégré</div>
         <div class="imp-grid"></div>
       </div>
@@ -516,6 +518,7 @@ export function mount(body, winCtx) {
       winCtx.changed();
       winCtx.refreshApps?.();
       winCtx.notify(`📦 « ${app.name} » convertie depuis ${f.name} et publiée ${app.verified ? '✅ vérifiée par Aliz-OS' : levelLabel(scan.level)}`, 'success', 7000);
+      showImportResult(app, `APK hybride « ${f.name} » convertie en app`);
       renderList();
     } catch (e) {
       showError(e.message || String(e));
@@ -576,6 +579,7 @@ export function mount(body, winCtx) {
     root.querySelectorAll('.dev-tab').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   }
   root.querySelectorAll('.dev-tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  root.querySelector('.dev-goto-studio').addEventListener('click', () => setView('studio'));
 
   // galerie des formats importables + tests intégrés
   function renderImportGallery() {
@@ -629,6 +633,7 @@ export function mount(body, winCtx) {
     const f = fileInput.files && fileInput.files[0];
     fileInput.value = '';
     if (!f) return;
+    hideImportResult();
     setView('import'); // affiche le rapport dans l’onglet Importer
     if (/\.(apk|zip)$/i.test(f.name)) {
       importApkFile(f);
@@ -657,6 +662,7 @@ export function mount(body, winCtx) {
         winCtx.changed();
         winCtx.refreshApps?.();
         winCtx.notify(`📥 « ${app.name} » importée dans le Store (v${app.version}) ${app.verified ? '✅ vérifiée' : (app.scan ? levelLabel(app.scan.level) : '')}`, 'success', 6000);
+        showImportResult(app, 'Paquet .alizapp.json importé');
         renderList();
       } catch (e) {
         showError(e.message || String(e));
@@ -723,6 +729,48 @@ export function mount(body, winCtx) {
     clearError();
   }
 
+  // charge une app (publiée ou importée) dans l'éditeur et bascule sur l'onglet Studio
+  function openInEditor(a, duplicate = false) {
+    clearError();
+    if (duplicate) {
+      editingId = null;
+      fillForm({ ...a, id: undefined, name: (String(a.name || 'App').slice(0, 34) + ' (copie)').slice(0, 40) });
+      publishBtn.textContent = '📤 Publier dans le Store';
+      cancelBtn.hidden = true;
+      statusEl.textContent = '⧉ Copie de « ' + a.name + ' » — prête à être codée';
+    } else {
+      editingId = a.id;
+      fillForm(a);
+      publishBtn.textContent = '💾 Enregistrer les modifications';
+      cancelBtn.hidden = false;
+      statusEl.textContent = '✏️ Édition de « ' + a.name + ' »';
+    }
+    setView('studio');
+    try { form.code.scrollIntoView({ block: 'center' }); } catch { /* noop */ }
+    form.code.focus();
+    schedulePreview();
+  }
+
+  // bannière de résultat d'import avec bouton « ouvrir dans l'éditeur »
+  function showImportResult(app, label) {
+    const box = root.querySelector('.dev-import-result');
+    if (!box) return;
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="imp-ok-head">✅ ${label} : <b class="imp-ok-name"></b> <span class="fx-muted">v${app.version || '1.0.0'}</span></div>
+      <div class="fx-toolbar">
+        <button class="fe-btn primary imp-edit" type="button">✏️ Ouvrir dans l’éditeur (coder)</button>
+        <button class="fe-btn imp-goto-studio" type="button">✏️ Aller à l’onglet Studio</button>
+      </div>`;
+    box.querySelector('.imp-ok-name').textContent = app.name;
+    box.querySelector('.imp-edit').addEventListener('click', () => openInEditor(app, false));
+    box.querySelector('.imp-goto-studio').addEventListener('click', () => setView('studio'));
+  }
+  function hideImportResult() {
+    const box = root.querySelector('.dev-import-result');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+
   function renderList() {
     const catalog = allApps(winCtx.vfs, APPS);
     const state = loadStoreState(winCtx.vfs, catalog);
@@ -762,16 +810,8 @@ export function mount(body, winCtx) {
         else winCtx.notify(`🔍 audit « ${a.name} » : ${levelLabel(scan.level)} (${scan.score}/100, ${scan.totalFindings} signalements)`, scan.level === LEVELS.DANGER ? 'error' : 'info', 6000);
         renderList();
       });
-      mk('✏️ Modifier', '', () => {
-        editingId = a.id;
-        fillForm(a);
-        publishBtn.textContent = '💾 Enregistrer les modifications';
-        cancelBtn.hidden = false;
-        clearError();
-        statusEl.textContent = 'Édition de « ' + a.name + ' »';
-        form.name.focus();
-        schedulePreview();
-      });
+      mk('✏️ Modifier', '', () => openInEditor(a, false));
+      mk('⧉ Dupliquer', '', () => openInEditor(a, true));
       mk('📦 Exporter', '', () => {
         try {
           const pkg = exportApp(winCtx.vfs, a.id);

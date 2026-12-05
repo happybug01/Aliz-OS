@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.18.0'), 'cache-bust v1.18.0');
+  assert.ok(idx.includes('v=1.19.0'), 'cache-bust v1.19.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.18.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.19.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -477,4 +477,18 @@ test('v1.15.0 : système de comptes — comptes locaux à PIN, slots de sauvegar
   assert.ok(setSrc.includes('st-gh-push') && setSrc.includes('st-gh-pull') && setSrc.includes('st-gh-find'), 'boutons synchro GitHub');
   const fs = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
   assert.ok(fs.includes('.lock-picker'), 'styles du sélecteur de compte');
+});
+
+test('v1.19.0 : Studio Dev — import puis coder (ouvrir dans l\u2019éditeur, dupliquer, aller à l\u2019onglet Studio)', async () => {
+  const src = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(src.includes('function openInEditor'), 'openInEditor présent');
+  assert.ok(src.includes('dev-import-result') && src.includes('showImportResult'), 'bannière de résultat d\u2019import');
+  assert.ok(src.includes('imp-edit') && src.includes('Ouvrir dans l\u2019éditeur'), 'bouton « ouvrir dans l\u2019éditeur » sur le résultat d\u2019import');
+  assert.ok(src.includes("showImportResult(app, 'Paquet .alizapp.json importé')"), 'branchement import .alizapp.json -> éditeur');
+  assert.ok(src.includes('showImportResult(app, `APK hybride'), 'branchement APK hybride -> éditeur');
+  assert.ok(src.includes('⧉ Dupliquer') && src.includes('openInEditor(a, true)'), 'bouton Dupliquer (coder à partir d\u2019une app existante)');
+  assert.ok(src.includes('dev-goto-studio'), 'bouton « aller coder » dans l\u2019onglet Importer');
+  assert.ok(src.includes("setView('studio')"), 'bascule vers l\u2019onglet Studio');
+  const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  assert.ok(css.includes('.dev-import-result'), 'styles de la bannière');
 });
