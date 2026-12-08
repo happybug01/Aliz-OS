@@ -246,7 +246,7 @@ test('v1.18.0 : wiring — gamekit, snake refait, bust v1.18.0', async () => {
   const snakeApp = await readFile(join(ROOT, 'src/apps/snake.js'), 'utf8');
   assert.ok(snakeApp.includes('lerpPos') && snakeApp.includes('bonus') && snakeApp.includes('queueDir'), 'snake v2 : interpolation + bonus + file d\u2019entrées');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('gamekit.js?v=1.19.0') && idx.includes('tetris.js?v=1.19.0') && idx.includes('wordsearch.js?v=1.19.0'), 'nouveaux modules dans l\u2019import map');
+  assert.ok(idx.includes('gamekit.js?v=1.20.0') && idx.includes('tetris.js?v=1.20.0') && idx.includes('wordsearch.js?v=1.20.0'), 'nouveaux modules dans l\u2019import map');
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   assert.ok(css.includes('.gk-overlay') && css.includes('.gk-dpad'), 'styles gamekit');
 });

@@ -565,3 +565,55 @@ body.mobile .gk-cell { min-height: 44px; font-size: 24px; }
 .dev-import-result { background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid #34d399; border-radius: 10px; padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .dev-import-result[hidden] { display: none !important; }
 .imp-ok-head { font-size: 13.5px; }
+
+/* ---- v1.20.0 : onboarding (premier démarrage façon Windows) ---- */
+.ob-welcome, .ob-account { position: fixed; inset: 0; z-index: 30000; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: opacity .4s ease, transform .4s ease; }
+.ob-welcome.ob-leave, .ob-account.ob-leave, .ob-tour.ob-leave { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.ob-welcome-bg { position: absolute; inset: -20%; background: radial-gradient(60% 60% at 30% 30%, rgba(124,108,255,.35), transparent 60%), radial-gradient(50% 50% at 75% 70%, rgba(34,211,238,.28), transparent 60%), radial-gradient(40% 40% at 60% 20%, rgba(52,211,153,.22), transparent 60%), #070a14; animation: ob-bg-drift 14s ease-in-out infinite alternate; }
+@keyframes ob-bg-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 2%, 0) scale(1.08); } }
+.ob-welcome-card, .ob-acct-card { position: relative; z-index: 2; width: min(680px, 92vw); background: rgba(13,17,32,.82); backdrop-filter: blur(14px); border: 1px solid var(--border-strong); border-radius: 22px; padding: 34px 36px; text-align: center; box-shadow: 0 30px 90px rgba(0,0,0,.6); animation: ob-card-in .55s cubic-bezier(.2,.9,.25,1.2); }
+@keyframes ob-card-in { from { opacity: 0; transform: translateY(26px) scale(.96); } to { opacity: 1; transform: none; } }
+.ob-logo { font-size: 54px; color: var(--accent); animation: ob-logo-pulse 2.2s ease-in-out infinite; text-shadow: 0 0 34px rgba(124,108,255,.8); }
+.ob-logo.small { font-size: 40px; }
+@keyframes ob-logo-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .85; } }
+.ob-h1 { font-size: 34px; margin: 10px 0 6px; font-weight: 800; letter-spacing: -.5px; }
+.ob-h2 { font-size: 24px; margin: 8px 0 6px; font-weight: 800; }
+.ob-accent { background: linear-gradient(90deg, var(--accent), #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ob-sub { color: var(--text-dim); margin: 0 0 22px; line-height: 1.55; font-size: 14.5px; }
+.ob-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ob-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 16px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text); cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; font: inherit; text-align: center; }
+.ob-choice:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 14px 40px rgba(124,108,255,.25); }
+.ob-choice.primary { background: linear-gradient(160deg, rgba(124,108,255,.28), rgba(34,211,238,.16)); border-color: var(--accent); }
+.ob-choice-ic { font-size: 34px; }
+.ob-choice-t { font-size: 17px; font-weight: 800; }
+.ob-choice-d { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.ob-foot { margin: 18px 0 0; font-size: 11.5px; color: var(--text-dim); }
+
+/* visite guidée : anneau lumineux + carte */
+.ob-tour { position: fixed; inset: 0; z-index: 29000; pointer-events: none; transition: opacity .35s ease; }
+.ob-tour.ob-leave { opacity: 0; }
+.ob-ring { position: fixed; z-index: 29001; border: 2.5px solid var(--accent); border-radius: 16px; box-shadow: 0 0 0 9999px rgba(3,6,16,.78), 0 0 44px rgba(124,108,255,.55); transition: all .38s cubic-bezier(.3,.8,.3,1); animation: ob-ring-pulse 1.6s ease-in-out infinite; pointer-events: none; }
+@keyframes ob-ring-pulse { 0%, 100% { box-shadow: 0 0 0 9999px rgba(3,6,16,.78), 0 0 30px rgba(124,108,255,.4); } 50% { box-shadow: 0 0 0 9999px rgba(3,6,16,.78), 0 0 60px rgba(124,108,255,.75); } }
+.ob-hl { z-index: 29002 !important; position: relative; }
+.ob-card { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 29003; width: min(620px, 92vw); background: rgba(13,17,32,.92); backdrop-filter: blur(12px); border: 1px solid var(--border-strong); border-radius: 16px; padding: 16px 18px; pointer-events: auto; box-shadow: 0 22px 70px rgba(0,0,0,.6); animation: ob-card-in .4s cubic-bezier(.2,.9,.25,1.15); }
+.ob-progress { height: 4px; border-radius: 999px; background: var(--panel-2); overflow: hidden; margin-bottom: 10px; }
+.ob-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #22d3ee); transition: width .35s ease; }
+.ob-dots { display: flex; gap: 5px; margin-bottom: 8px; }
+.ob-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.ob-dot.on { background: var(--accent); transform: scale(1.25); }
+.ob-dot.done { background: #34d399; }
+.ob-title { font-size: 18px; margin: 0 0 6px; font-weight: 800; }
+.ob-text { color: var(--text-dim); font-size: 13.5px; line-height: 1.6; margin: 0 0 12px; }
+.ob-actions { display: flex; align-items: center; gap: 8px; }
+.ob-stepnum { font-size: 11.5px; }
+
+/* face de configuration du compte */
+.ob-acct-card { text-align: left; }
+.ob-acct-card .ob-logo, .ob-acct-card .ob-h2, .ob-acct-card .ob-sub { text-align: center; }
+.ob-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-dim); margin: 10px 0; }
+.ob-field input[type="checkbox"] { margin-right: 7px; }
+.ob-pin-wrap { flex-direction: row; align-items: center; }
+.ob-error { color: #fb7185; font-size: 12.5px; margin: 6px 0; }
+.ob-account .ob-actions { justify-content: flex-end; }
+body.mobile .ob-choices { grid-template-columns: 1fr; }
+body.mobile .ob-card { bottom: 12px; }

@@ -25,10 +25,12 @@ export function mount(body, winCtx) {
     </div>
     <div class="about-actions">
       <button class="st-btn primary about-save">💾 Télécharger la sauvegarde</button>
+      <button class="st-btn about-tour">🎬 Revoir la visite guidée</button>
     </div>
     <p class="about-credits">Modules ES natifs, zéro dépendance — tests : <code>npm test</code>.</p>
   `;
   body.appendChild(app);
   app.querySelector('.about-save').addEventListener('click', () => winCtx.exportSaveNow());
+  app.querySelector('.about-tour').addEventListener('click', () => { winCtx.replayTour?.(); });
   return () => {};
 }

@@ -5,10 +5,12 @@ import { exportSave, importSave, SaveError } from './core/save.js';
 import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
 import { allApps } from './core/publisher.js';
 import { loadStoreState, isInstalled } from './core/store.js';
-import { loadAutosave, writeAutosave, clearAutosave } from './ui/storage.js';
-import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot, createAccount, updateAccount } from './core/accounts.js';
+import { loadAutosave, writeAutosave, clearAutosave, AUTOSAVE_KEY } from './ui/storage.js';
+import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot, createAccount, updateAccount, verifyAccountPin } from './core/accounts.js';
 import { remoteLogin, remotePush, remotePullMeta, ghUser, isEncryptedPayload, decryptSave } from './core/remote.js';
 import { showBootScreen, showLockScreen, showShutdownScreen } from './ui/boot.js';
+import { shouldShowOnboarding, markOnboarded, ONBOARD_TOUR } from './core/onboarding.js';
+import { showWelcome, runTour, showAccountSetup } from './ui/onboarding.js';
 import { mountDesktop } from './ui/desktop.js';
 import { mountTaskbar } from './ui/taskbar.js';
 import { mountStartMenu } from './ui/startmenu.js';
@@ -283,14 +285,20 @@ async function start() {
     showShutdownScreen(root, () => location.reload());
   };
 
-  const lockOpts = () => ({
-    pinRequired: ctx.settings.pinEnabled && !!ctx.settings.pinHash,
-    onVerify: (pin) => verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash),
+  const lockOpts = () => {
+    // v1.20.0 : le code demandé au verrouillage est celui du compte actif s'il en a un,
+    // sinon le code PIN global des réglages (rétro-compatible)
+    const acc = ctx.account || getCurrentAccount();
+    const accHasPin = !!(acc && acc.hasPin && acc.hash);
+    return {
+    pinRequired: accHasPin || (ctx.settings.pinEnabled && !!ctx.settings.pinHash),
+    onVerify: (pin) => (accHasPin ? verifyAccountPin(acc, pin) : verifyPin(pin, ctx.settings.pinSalt, ctx.settings.pinHash)),
     accountName: ctx.account ? ctx.account.name : null,
     accounts: listAccounts(),
     onSwitchAccount: (id) => ctx.switchAccount(id),
     onRemoteLogin: (payload) => ctx.remoteLogin(payload)
-  });
+    };
+  };
 
   ctx.lock = async () => {
     persistNow();
@@ -346,7 +354,18 @@ async function start() {
     }
   };
 
-  await showLockScreen(app, ctx.settings.userName, lockOpts());
+  // v1.20.0 — premier démarrage façon Windows : accueil « Invité / Découvrir » (une seule fois)
+  const firstBoot = shouldShowOnboarding(localStorage, {
+    hasAccounts: listAccounts().length > 0,
+    hasSave: !!localStorage.getItem(AUTOSAVE_KEY) || listAccounts().some((a) => hasSlot(a.id))
+  });
+  let bootMode = null;
+  if (firstBoot) {
+    bootMode = await showWelcome(app); // 'guest' | 'tour'
+    markOnboarded(localStorage, bootMode);
+  } else {
+    await showLockScreen(app, ctx.settings.userName, lockOpts());
+  }
 
   desktop = mountDesktop(ctx, app);
   toasts = mountToasts(app);
@@ -388,6 +407,24 @@ async function start() {
   };
   ctx.toggleStartMenu = () => startmenu.toggle();
   ctx.toggleSpotlight = () => spotlight.toggle();
+
+  // v1.20.0 : rejouer la visite guidée depuis « À propos »
+  ctx.replayTour = () => runTour(app, ctx, { replay: true });
+  if (bootMode === ONBOARD_TOUR) {
+    // la visite se déroule une fois le bureau monté (elle ouvre des vrais éléments)
+    await runTour(app, ctx);
+    await showAccountSetup(app, ctx, {
+      onCreateAccount: (name, pin) => {
+        const acc = createAccount(name, pin);
+        setCurrentAccount(acc.id);
+        ctx.accountId = acc.id;
+        ctx.account = acc;
+        try { saveSlot(acc.id, exportSave({ settings: ctx.settings, fs: ctx.vfs })); } catch { /* noop */ }
+        persistNow();
+        return acc;
+      }
+    });
+  }
 
   applyChrome();
   taskbar.updateWindows();
