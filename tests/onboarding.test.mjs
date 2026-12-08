@@ -81,5 +81,5 @@ test('v1.20.0 : câblage — main.js (accueil 2 choix, skip lock au 1er boot, vi
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const c of ['.ob-welcome', '.ob-ring', '.ob-card', '.ob-acct-card', 'ob-ring-pulse', 'ob-card-in']) assert.ok(css.includes(c), 'CSS ' + c);
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('onboarding.js?v=1.20.0'), 'import map à jour (bust v1.20.0)');
+  assert.ok(idx.includes('onboarding.js?v=1.21.0'), 'import map à jour (bust v1.20.0)');
 });

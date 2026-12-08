@@ -32,6 +32,82 @@ export const APP_TEMPLATE = tpl([
 ]);
 
 export const TEMPLATES = [
+  {
+    id: 'jeu-clic', kind: 'game', name: '🎮 Clic express (cibles, 20 s)', icon: '🎯',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  body.innerHTML = '<div style=\"padding:10px;text-align:center\">' +",
+      "    '<div>Score : <b id=\"s\">0</b> · Record : <b id=\"b\">0</b> · Temps : <b id=\"t\">20</b>s — cliquez les cibles ! <button class=\"fe-btn\" id=\"go\">▶ Jouer</button></div>' +",
+      "    '<canvas id=\"cv\" width=\"440\" height=\"300\" style=\"border:1px solid #333;border-radius:10px;background:#0b0e1a;touch-action:none\"></canvas></div>';",
+      '  const cv = body.querySelector("#cv"), ctx = cv.getContext("2d");',
+      '  let score = 0, left = 20000, raf = 0, tgt = null, running = false, last = 0;',
+      '  const bestEl = body.querySelector("#b");',
+      '  let best = Number(localStorage.getItem("jeu-clic-best") || 0); bestEl.textContent = best;',
+      '  function draw() {',
+      '    ctx.fillStyle = "#0b0e1a"; ctx.fillRect(0, 0, cv.width, cv.height);',
+      '    if (tgt) { ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(tgt.x, tgt.y, tgt.r, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(tgt.x, tgt.y, tgt.r * 0.5, 0, 7); ctx.fill(); }',
+      '  }',
+      '  function loop(ts) {',
+      '    if (!running) return;',
+      '    const dt = Math.min(100, ts - last); last = ts; left -= dt;',
+      '    body.querySelector("#t").textContent = Math.max(0, Math.ceil(left / 1000));',
+      '    if (left <= 0) { running = false; if (score > best) { best = score; localStorage.setItem("jeu-clic-best", String(best)); bestEl.textContent = best; } body.querySelector("#go").hidden = false; draw(); return; }',
+      '    if (tgt && ts - tgt.at > 900) tgt = null;',
+      '    if (!tgt) { const r = 24; tgt = { x: r + Math.random() * (cv.width - 2 * r), y: r + Math.random() * (cv.height - 2 * r), r, at: ts }; }',
+      '    draw(); raf = requestAnimationFrame(loop);',
+      '  }',
+      '  cv.addEventListener("pointerdown", (e) => {',
+      '    if (!running || !tgt) return;',
+      '    const r = cv.getBoundingClientRect();',
+      '    const x = (e.clientX - r.left) * (cv.width / r.width), y = (e.clientY - r.top) * (cv.height / r.height);',
+      '    if (Math.hypot(x - tgt.x, y - tgt.y) <= tgt.r) { score++; body.querySelector("#s").textContent = score; tgt = null; }',
+      '  });',
+      '  body.querySelector("#go").addEventListener("click", () => { score = 0; left = 20000; body.querySelector("#s").textContent = "0"; body.querySelector("#go").hidden = true; running = true; last = performance.now(); tgt = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); });',
+      '  draw();',
+      '  return () => { running = false; cancelAnimationFrame(raf); };',
+      '}'
+    ])
+  },
+  {
+    id: 'jeu-snake', kind: 'game', name: '🐍 Mini Snake', icon: '🐍',
+    code: tpl([
+      'export function mount(body, winCtx) {',
+      "  body.innerHTML = '<div style=\"padding:10px;text-align:center\">' +",
+      "    '<div>Score : <b id=\"s\">0</b> · Flèches/ZQSD · Espace = pause · <button class=\"fe-btn\" id=\"go\">▶ Jouer</button></div>' +",
+      "    '<canvas id=\"cv\" width=\"360\" height=\"360\" style=\"border:1px solid #333;border-radius:10px;background:#0b0e1a\"></canvas></div>';",
+      '  const cv = body.querySelector("#cv"), ctx = cv.getContext("2d");',
+      '  const N = 18, C = cv.width / N;',
+      '  let snake, dir, queue, food, score, acc, last, running, paused, raf;',
+      '  function place() { let p; do { p = { x: (Math.random() * N) | 0, y: (Math.random() * N) | 0 }; } while (snake.some((s) => s.x === p.x && s.y === p.y)); return p; }',
+      '  function newGame() { snake = [{ x: 9, y: 9 }, { x: 8, y: 9 }, { x: 7, y: 9 }]; dir = { x: 1, y: 0 }; queue = []; score = 0; acc = 0; paused = false; food = place(); body.querySelector("#s").textContent = "0"; }',
+      '  function step() {',
+      '    if (queue.length) dir = queue.shift();',
+      '    const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };',
+      '    if (h.x < 0 || h.y < 0 || h.x >= N || h.y >= N || snake.slice(0, -1).some((s) => s.x === h.x && s.y === h.y)) { running = false; body.querySelector("#go").hidden = false; return; }',
+      '    snake.unshift(h);',
+      '    if (h.x === food.x && h.y === food.y) { score += 10; body.querySelector("#s").textContent = score; food = place(); } else snake.pop();',
+      '  }',
+      '  function draw() {',
+      '    ctx.fillStyle = "#0b0e1a"; ctx.fillRect(0, 0, cv.width, cv.height);',
+      '    ctx.fillStyle = "#fb7185"; ctx.beginPath(); ctx.arc(food.x * C + C / 2, food.y * C + C / 2, C * 0.35, 0, 7); ctx.fill();',
+      '    snake.forEach((s, i) => { ctx.fillStyle = i ? "#34d399" : "#4ade80"; ctx.fillRect(s.x * C + 1, s.y * C + 1, C - 2, C - 2); });',
+      '  }',
+      '  function loop(ts) {',
+      '    if (!running) return;',
+      '    const dt = Math.min(100, ts - last); last = ts;',
+      '    if (!paused) { acc += dt; const ms = Math.max(70, 150 - score); while (acc >= ms) { acc -= ms; step(); if (!running) break; } }',
+      '    draw(); raf = requestAnimationFrame(loop);',
+      '  }',
+      '  const KEY = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], z: [0, -1], s: [0, 1], q: [-1, 0], a: [-1, 0], w: [0, -1], d: [1, 0] };',
+      '  function onKey(e) { const k = KEY[e.key]; if (k) { e.preventDefault(); const l = queue.length ? queue[queue.length - 1] : dir; if (!(k[0] === -l.x && k[1] === -l.y) && !(k[0] === l.x && k[1] === l.y) && queue.length < 3) queue.push({ x: k[0], y: k[1] }); } else if (e.key === " ") { e.preventDefault(); if (running) paused = !paused; else start(); } }',
+      '  function start() { newGame(); running = true; last = performance.now(); body.querySelector("#go").hidden = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }',
+      '  body.querySelector("#go").addEventListener("click", start);',
+      '  window.addEventListener("keydown", onKey);',
+      '  newGame(); draw();',
+      '  return () => { running = false; cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey); };',
+      '}'
+    ])
+  },
   { id: 'compteur', name: '🧮 Compteur', icon: '🧮', code: APP_TEMPLATE },
   {
     id: 'de', name: '🎲 Lancer de dé', icon: '🎲',
@@ -167,6 +243,7 @@ export function mount(body, winCtx) {
           <div class="dev-error" hidden></div>
           <div class="fx-toolbar dev-actions">
             <button class="fe-btn dev-new">＋ Nouvelle app</button>
+            <button class="fe-btn dev-new-game" title="Partir d'un modèle de jeu et publier dans la catégorie Jeux">🎮 Nouveau jeu</button>
             <button class="fe-btn dev-test">🧪 Tester (sans publier)</button>
             <button class="fe-btn dev-publish primary">📤 Publier dans le Store</button>
             <label class="dev-force-wrap" hidden><input type="checkbox" class="dev-force"> Publier malgré les risques 🚨</label>
@@ -239,12 +316,18 @@ export function mount(body, winCtx) {
   tplPlaceholder.value = '';
   tplPlaceholder.textContent = '🧩 Modèles…';
   tplEl.appendChild(tplPlaceholder);
+  const ogGames = document.createElement('optgroup');
+  ogGames.label = '🎮 Jeux (prêts à publier dans la catégorie Jeux)';
+  const ogApps = document.createElement('optgroup');
+  ogApps.label = '🧩 Applications';
   for (const t of TEMPLATES) {
     const o = document.createElement('option');
     o.value = t.id;
     o.textContent = t.name;
-    tplEl.appendChild(o);
+    (t.kind === 'game' ? ogGames : ogApps).appendChild(o);
   }
+  tplEl.appendChild(ogApps);
+  tplEl.appendChild(ogGames);
   tplEl.addEventListener('change', () => {
     const t = TEMPLATES.find((x) => x.id === tplEl.value);
     if (!t) return;
@@ -254,6 +337,7 @@ export function mount(body, winCtx) {
     }
     form.code.value = t.code;
     form.icon.value = t.icon;
+    if (t.kind === 'game') form.cat.value = 'Jeux'; // un modèle de jeu part en catégorie Jeux
     if (!form.name.value.trim()) form.name.value = t.name.replace(/^[^\w\p{L}]+/u, '').trim() || 'Mon app';
     tplEl.value = '';
     syncEditor();
@@ -879,7 +963,7 @@ export function mount(body, winCtx) {
         winCtx.notify(`« ${updated.name} » mise à jour (v${updated.version}) 💾`, 'success');
       } else {
         const app = publishApp(winCtx.vfs, def);
-        winCtx.notify(`🚀 « ${app.name} » publiée dans le Store (catégorie ${app.category})`, 'success', 6000);
+        winCtx.notify(`${app.category === 'Jeux' ? '🎮' : '🚀'} « ${app.name} » publiée dans le Store (catégorie ${app.category})`, 'success', 6000);
       }
       winCtx.changed();
       winCtx.refreshApps?.();
@@ -920,6 +1004,23 @@ export function mount(body, winCtx) {
   }
 
   root.querySelector('.dev-new').addEventListener('click', resetForm);
+  // v1.21.0 : nouveau JEU — catégorie Jeux + modèle de jeu autonome (sans import, compatible Blob URL)
+  root.querySelector('.dev-new-game').addEventListener('click', () => {
+    resetForm();
+    form.cat.value = 'Jeux';
+    form.icon.value = '🎮';
+    form.w.value = 480;
+    form.h.value = 520;
+    const gt = TEMPLATES.find((t) => t.kind === 'game');
+    if (gt) {
+      form.code.value = gt.code;
+      if (!form.name.value.trim()) form.name.value = gt.name.replace(/^[^\w\p{L}]+/u, '').trim();
+    }
+    statusEl.textContent = '🎮 Nouveau jeu — catégorie « Jeux », modèle prêt : codez, testez, publiez !';
+    syncEditor();
+    schedulePreview();
+    form.code.focus();
+  });
   root.querySelector('.dev-test').addEventListener('click', () => testApp(null));
   publishBtn.addEventListener('click', publish);
   cancelBtn.addEventListener('click', resetForm);

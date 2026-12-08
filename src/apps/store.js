@@ -1,6 +1,6 @@
 import { APPS } from '../core/apps.js';
 import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, bumpDownload, buildPreviewSrcdoc, COMMUNITY_CATEGORY } from '../core/publisher.js';
-import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured } from '../core/store.js';
+import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured, isGame } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
 
@@ -145,7 +145,7 @@ export function mount(body, winCtx) {
       <div class="st-card-icon">${def.icon}</div>
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
-        <div class="st-card-cat fx-muted">${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}${def.published && def.verified ? ' <span class="sec-verified" title="Audit automatisé Aliz-OS réussi — badge vérifié">✅</span>' : ''}${def.published && def.scan ? ` · <span class="sec-badge ${levelClass(def.scan.level)}" title="Scan de sécurité : ${levelLabel(def.scan.level)} — ${def.scan.score}/100">${def.scan.level === 'safe' ? '🛡️' : def.scan.level === 'warning' ? '⚠️' : '🚨'}${def.scan.score}</span>` : ''}</div>
+        <div class="st-card-cat fx-muted">${isGame(def) ? '🎮 ' : ''}${def.category || ''} · v${meta.version}${def.published ? ` · <span class="st-pub">🧑‍💻 ${def.publisher || ''}</span>` : ''}${def.published && def.verified ? ' <span class="sec-verified" title="Audit automatisé Aliz-OS réussi — badge vérifié">✅</span>' : ''}${def.published && def.scan ? ` · <span class="sec-badge ${levelClass(def.scan.level)}" title="Scan de sécurité : ${levelLabel(def.scan.level)} — ${def.scan.score}/100">${def.scan.level === 'safe' ? '🛡️' : def.scan.level === 'warning' ? '⚠️' : '🚨'}${def.scan.score}</span>` : ''}</div>
         <div class="st-card-desc fx-muted"></div>
         <div class="st-card-meta">${metaLine}${upd ? ' <span class="st-maj">MAJ dispo</span>' : ''}</div>
       </div>
@@ -157,8 +157,8 @@ export function mount(body, winCtx) {
     const stop = (e) => e.stopPropagation();
     if (installed) {
       const open = document.createElement('button');
-      open.className = 'fe-btn st-open';
-      open.textContent = '▶ Ouvrir';
+      open.className = 'fe-btn st-open' + (isGame(def) ? ' primary' : '');
+      open.textContent = isGame(def) ? '▶ Jouer' : '▶ Ouvrir';
       open.addEventListener('click', (e) => { stop(e); winCtx.openApp(def.id); });
       actions.appendChild(open);
       if (upd) {
@@ -182,9 +182,23 @@ export function mount(body, winCtx) {
       }
     } else {
       const btn = document.createElement('button');
-      btn.className = 'fe-btn st-install';
-      btn.textContent = '⬇ Installer';
-      btn.addEventListener('click', (e) => { stop(e); btn.disabled = true; btn.textContent = '…'; doInstall(def.id); });
+      btn.className = 'fe-btn st-install' + (isGame(def) ? ' primary' : '');
+      if (isGame(def)) {
+        // v1.21.0 : un jeu se lance en un clic — installer PUIS jouer
+        btn.textContent = '▶ Jouer';
+        btn.addEventListener('click', (e) => {
+          stop(e);
+          btn.disabled = true; btn.textContent = '…';
+          doInstall(def.id);
+          setTimeout(() => {
+            const st2 = loadStoreState(winCtx.vfs, catalog());
+            if (isInstalled(st2, def.id)) winCtx.openApp(def.id);
+          }, 800);
+        });
+      } else {
+        btn.textContent = '⬇ Installer';
+        btn.addEventListener('click', (e) => { stop(e); btn.disabled = true; btn.textContent = '…'; doInstall(def.id); });
+      }
       actions.appendChild(btn);
     }
     el.addEventListener('click', () => { view = def.id; render(); });
@@ -209,6 +223,18 @@ export function mount(body, winCtx) {
     }
 
     bodyEl.innerHTML = '';
+    // v1.21.0 : jeux publiés par la communauté mis en avant sur l'accueil
+    const communityGames = catalog().filter((a) => a.published && isGame(a) && (!q || `${a.name} ${a.desc || ''} ${a.hint || ''}`.toLowerCase().includes(q.toLowerCase())));
+    if (cat === 'Tous' && communityGames.length) {
+      const gw = document.createElement('div');
+      gw.className = 'st-featured';
+      gw.innerHTML = '<div class="st-section-title">🎮 Jeux publiés par la communauté (Studio Dev)</div>';
+      const grow = document.createElement('div');
+      grow.className = 'st-featured-row';
+      for (const g of communityGames.slice(0, 12)) grow.appendChild(card(g, isInstalled(state, g.id)));
+      gw.appendChild(grow);
+      bodyEl.appendChild(gw);
+    }
     const feats = featured(catalog()).filter((a) => !q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase()));
     if (cat === 'Tous' && sort === 'relevance' && feats.length) {
       const fw = document.createElement('div');
@@ -293,7 +319,7 @@ export function mount(body, winCtx) {
       <div class="st-grid st-related"></div>
     `;
     wrap.querySelector('.st-detail-name').textContent = def.name;
-    wrap.querySelector('.st-detail-sub').textContent = `${def.hint}`;
+    wrap.querySelector('.st-detail-sub').textContent = `${isGame(def) ? '🎮 Jeu · ' : ''}${def.hint}`;
     wrap.querySelector('.st-detail-desc').textContent = meta.longDesc;
 
     // bloc sécurité : app officielle = auditée ; app publiée = scan du code (persisté ou recalculé)
@@ -321,8 +347,8 @@ export function mount(body, winCtx) {
     const actions = wrap.querySelector('.st-detail-actions');
     if (installed) {
       const open = document.createElement('button');
-      open.className = 'fe-btn st-open';
-      open.textContent = '▶ Ouvrir';
+      open.className = 'fe-btn st-open' + (isGame(def) ? ' primary' : '');
+      open.textContent = isGame(def) ? '▶ Jouer maintenant' : '▶ Ouvrir';
       open.addEventListener('click', () => winCtx.openApp(def.id));
       actions.appendChild(open);
       if (upd) {

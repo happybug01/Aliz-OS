@@ -246,7 +246,39 @@ test('v1.18.0 : wiring — gamekit, snake refait, bust v1.18.0', async () => {
   const snakeApp = await readFile(join(ROOT, 'src/apps/snake.js'), 'utf8');
   assert.ok(snakeApp.includes('lerpPos') && snakeApp.includes('bonus') && snakeApp.includes('queueDir'), 'snake v2 : interpolation + bonus + file d\u2019entrées');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('gamekit.js?v=1.20.0') && idx.includes('tetris.js?v=1.20.0') && idx.includes('wordsearch.js?v=1.20.0'), 'nouveaux modules dans l\u2019import map');
+  assert.ok(idx.includes('gamekit.js?v=1.21.0') && idx.includes('tetris.js?v=1.21.0') && idx.includes('wordsearch.js?v=1.21.0'), 'nouveaux modules dans l\u2019import map');
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   assert.ok(css.includes('.gk-overlay') && css.includes('.gk-dpad'), 'styles gamekit');
+});
+
+test('v1.21.0 : publier des JEUX dans le Store — modèles de jeu autonomes + catégorie Jeux + boutons Jouer', async () => {
+  const { TEMPLATES } = await import('../src/apps/devstudio.js');
+  const { validateAppSource } = await import('../src/core/publisher.js');
+  const store = await import('../src/core/store.js');
+  // helper isGame
+  assert.equal(store.GAME_CATEGORY, 'Jeux');
+  assert.ok(store.isGame({ category: 'Jeux' }) && !store.isGame({ category: 'Dev' }) && !store.isGame(null));
+  // au moins 2 modèles de jeu, marqués kind:'game'
+  const gameTpls = TEMPLATES.filter((t) => t.kind === 'game');
+  assert.ok(gameTpls.length >= 2, '≥2 modèles de jeu (clic + snake)');
+  for (const t of gameTpls) {
+    assert.ok(t.code.includes('export function mount'), `${t.id} : exporte mount`);
+    assert.ok(!/^\s*import\s/m.test(t.code), `${t.id} : AUTONOME — pas d'import (les apps publiées tournent en Blob URL)`);
+    assert.equal(validateAppSource(t.code), null, `${t.id} : source valide`);
+    assert.ok(t.code.includes('requestAnimationFrame'), `${t.id} : boucle de jeu rAF`);
+    assert.ok(t.code.includes('return () =>'), `${t.id} : cleanup retourné (convention Aliz-OS)`);
+  }
+  assert.ok(gameTpls.some((t) => t.id === 'jeu-snake') && gameTpls.some((t) => t.id === 'jeu-clic'));
+  // câblage Studio Dev
+  const dev = await readFile(join(ROOT, 'src/apps/devstudio.js'), 'utf8');
+  assert.ok(dev.includes('dev-new-game') && dev.includes('Nouveau jeu'), 'bouton « 🎮 Nouveau jeu »');
+  assert.ok(dev.includes("form.cat.value = 'Jeux'"), 'le nouveau jeu part en catégorie Jeux');
+  assert.ok(dev.includes("kind === 'game' ? ogGames : ogApps"), 'optgroup Jeux dans les modèles');
+  // câblage Store
+  const st = await readFile(join(ROOT, 'src/apps/store.js'), 'utf8');
+  assert.ok(st.includes('isGame') && st.includes('▶ Jouer'), 'boutons « ▶ Jouer » sur les cartes/fiche des jeux');
+  assert.ok(st.includes('Jeux publiés par la communauté'), 'section accueil « 🎮 Jeux publiés par la communauté »');
+  assert.ok(st.includes("isGame(def) ? '🎮 ' : ''"), 'badge 🎮 sur les cartes de jeux');
+  const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
+  assert.ok(idx.includes('store.js?v=1.21.0'), 'bust v1.21.0');
 });

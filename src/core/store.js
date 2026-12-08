@@ -77,6 +77,12 @@ export function visibleApps(vfs, catalog = APPS) {
   return listInstalled(catalog, loadStoreState(vfs, catalog));
 }
 
+// v1.21.0 : un « jeu » du Store = catégorie Jeux (intégrés ou publiés par la communauté)
+export const GAME_CATEGORY = 'Jeux';
+export function isGame(def) {
+  return !!def && def.category === GAME_CATEGORY;
+}
+
 export function categories(catalog = APPS) {
   const out = [];
   for (const a of catalog) {
