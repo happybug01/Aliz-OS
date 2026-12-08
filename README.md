@@ -1,6 +1,6 @@
 # ✦ Aliz-OS
 
-**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer Aliz-OS en ligne**](https://alizos.jo3.org/Aliz-OS/) · [miroir GitHub Pages](https://happybug01.github.io/Aliz-OS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
+**Système d'exploitation complet dans votre navigateur** — [▶ **Lancer Aliz-OS en ligne**](https://alizos.jo3.org/) · [miroir GitHub Pages](https://happybug01.github.io/Aliz-OS/) · zéro dépendance · zéro build · HTML/CSS/JS natifs
 
 > **Ce n'est pas une maquette d'interface.** Aliz-OS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
@@ -8,7 +8,7 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
-1. Ouvrir **https://alizos.jo3.org/Aliz-OS/** (ou le miroir https://happybug01.github.io/Aliz-OS/)
+1. Ouvrir **https://alizos.jo3.org/** (site servi à la racine du domaine perso ; miroir : https://happybug01.github.io/Aliz-OS/)
 
 (Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 
