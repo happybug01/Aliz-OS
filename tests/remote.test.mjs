@@ -179,7 +179,7 @@ test('v1.16.0 : wiring — remote.js, modale de login au lock, autosync dans mai
   const css = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
   assert.ok(css.includes('.lock-remote'), 'styles modale lock');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('remote.js?v=1.22.0'), 'remote.js dans l\'import map cache-busté');
+  assert.ok(idx.includes('remote.js?v=1.23.0'), 'remote.js dans l\'import map cache-busté');
 });
 
 test('v1.17.0 : code de pairage ALIZ1.… — encode/décode, pré-remplissage au lock, login sans token (gist public)', async () => {

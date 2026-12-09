@@ -25,7 +25,7 @@ test('v1.18.0 : les 30 jeux sont dans le catalogue (catégorie Jeux) et chaque m
     assert.equal(typeof mod.mount, 'function', `${id}.js exporte mount()`);
   }
   // le catalogue total passe de 42 à 72 apps
-  assert.equal(APPS.length, 79, '72 apps + 7 apps v1.22.0 = 79');
+  assert.equal(APPS.length, 82, '79 apps + 3 grosses apps v1.23.0 = 82');
 });
 
 test('snake v2 : logique pure — déplacement, file d\u2019entrées, pas de demi-tour, mort sur mur, score, vitesse, bonus', async () => {
@@ -246,7 +246,7 @@ test('v1.18.0 : wiring — gamekit, snake refait, bust v1.18.0', async () => {
   const snakeApp = await readFile(join(ROOT, 'src/apps/snake.js'), 'utf8');
   assert.ok(snakeApp.includes('lerpPos') && snakeApp.includes('bonus') && snakeApp.includes('queueDir'), 'snake v2 : interpolation + bonus + file d\u2019entrées');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('gamekit.js?v=1.22.0') && idx.includes('tetris.js?v=1.22.0') && idx.includes('wordsearch.js?v=1.22.0'), 'nouveaux modules dans l\u2019import map');
+  assert.ok(idx.includes('gamekit.js?v=1.23.0') && idx.includes('tetris.js?v=1.23.0') && idx.includes('wordsearch.js?v=1.23.0'), 'nouveaux modules dans l\u2019import map');
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   assert.ok(css.includes('.gk-overlay') && css.includes('.gk-dpad'), 'styles gamekit');
 });
@@ -280,5 +280,5 @@ test('v1.21.0 : publier des JEUX dans le Store — modèles de jeu autonomes + c
   assert.ok(st.includes('Jeux publiés par la communauté'), 'section accueil « 🎮 Jeux publiés par la communauté »');
   assert.ok(st.includes("isGame(def) ? '🎮 ' : ''"), 'badge 🎮 sur les cartes de jeux');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.ok(idx.includes('store.js?v=1.22.0'), 'bust v1.21.0');
+  assert.ok(idx.includes('store.js?v=1.23.0'), 'bust v1.21.0');
 });

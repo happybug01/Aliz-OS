@@ -325,6 +325,7 @@ export function mount(body, winCtx) {
       try {
         const buf = new Uint8Array(await file.arrayBuffer());
         const written = await unzipIntoVfs(winCtx.vfs, buf, cwd);
+        for (const w of written) winCtx.emit && winCtx.emit('file-created', { path: w });
         winCtx.changed();
         winCtx.notify(`🗜️ ${file.name} décompressé : ${written.length} fichier(s) dans ${cwd}`, 'success');
         refresh();
@@ -405,6 +406,7 @@ export function mount(body, winCtx) {
       writeFile(winCtx.vfs, joinPath(cwd, name.trim()), '');
       winCtx.changed();
       winCtx.notify(`Fichier créé : ${name.trim()}`, 'success');
+      winCtx.emit && winCtx.emit('file-created', { path: joinPath(cwd, name.trim()) });
       refresh();
     } catch (err) {
       winCtx.notify(err.message, 'error');
@@ -418,6 +420,7 @@ export function mount(body, winCtx) {
       mkdir(winCtx.vfs, joinPath(cwd, name.trim()));
       winCtx.changed();
       winCtx.notify(`Dossier créé : ${name.trim()}`, 'success');
+      winCtx.emit && winCtx.emit('file-created', { path: joinPath(cwd, name.trim()) });
       refresh();
     } catch (err) {
       winCtx.notify(err.message, 'error');
@@ -431,6 +434,7 @@ export function mount(body, winCtx) {
     try {
       rename(winCtx.vfs, joinPath(cwd, selected), joinPath(cwd, name.trim()));
       winCtx.changed();
+      winCtx.emit && winCtx.emit('file-modified', { path: joinPath(cwd, name.trim()) });
       selected = name.trim();
       winCtx.notify('Renommé ✔', 'success');
       refresh();
@@ -452,6 +456,7 @@ export function mount(body, winCtx) {
         moveToTrash(winCtx.vfs, target);
         winCtx.notify(`Mis à la corbeille : ${target} 🗑️`, 'success');
       }
+      winCtx.emit && winCtx.emit('file-deleted', { path: target });
       winCtx.changed();
       selected = null;
       refresh();
@@ -487,6 +492,7 @@ export function mount(body, winCtx) {
       try {
         const text = await readFileAsText(file);
         writeFile(winCtx.vfs, joinPath(cwd, file.name), text);
+        winCtx.emit && winCtx.emit('file-created', { path: joinPath(cwd, file.name) });
         winCtx.changed();
         winCtx.notify(`Importé dans ${cwd} : ${file.name}`, 'success');
         refresh();

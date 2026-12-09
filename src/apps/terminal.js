@@ -39,7 +39,10 @@ export function mount(body, winCtx) {
     vfsSize: () => treeSize(winCtx.vfs),
     formatBytes,
     // v1.22.0 : la commande `zip` télécharge le .zip
-    downloadZip: (name, bytes) => downloadBytes(name, bytes, 'application/zip')
+    downloadZip: (name, bytes) => downloadBytes(name, bytes, 'application/zip'),
+    // v1.23.0 : événements fichiers -> automatisations
+    emit: (t, d) => winCtx.emit && winCtx.emit(t, d),
+    changed: () => winCtx.changed()
   };
 
   function print(text, cls = '') {

@@ -80,7 +80,11 @@ export const APPS = Object.freeze([
   { id: 'barcode', name: 'Code-barres', icon: '🔳', w: 620, h: 480, singleton: false, desktop: false, category: 'Utilitaires', preinstalled: false, desc: 'Générez des codes-barres CODE39 (avec contrôle) en SVG/PNG téléchargeables.', hint: 'Générateur CODE39 (SVG/PNG)' },
   { id: 'activite', name: 'Activité', icon: '📊', w: 640, h: 560, singleton: true, desktop: false, category: 'Système', preinstalled: false, desc: 'Statistiques d’utilisation : ouvertures, temps par app, graphique des 7 derniers jours.', hint: 'Temps passé et stats d’utilisation' },
   { id: 'succes', name: 'Succès', icon: '🏆', w: 560, h: 560, singleton: true, desktop: false, category: 'Jeux', preinstalled: false, desc: 'Succès (achievements) débloqués en jouant aux jeux de l’OS, avec barres de progression.', hint: 'Trophées des jeux' },
-  { id: 'aide', name: 'Aide', icon: '📚', w: 780, h: 600, singleton: true, desktop: false, category: 'Système', preinstalled: false, desc: 'Documentation embarquée (fonctionnalités), raccourcis clavier et crédits.', hint: 'Doc, raccourcis, à propos' }
+  { id: 'aide', name: 'Aide', icon: '📚', w: 780, h: 600, singleton: true, desktop: false, category: 'Système', preinstalled: false, desc: 'Documentation embarquée (fonctionnalités), raccourcis clavier et crédits.', hint: 'Doc, raccourcis, à propos' },
+  // --- v1.23.0 : 3 GROSSES nouveautés ---
+  { id: 'videostudio', name: 'Studio Vidéo', icon: '🎬', w: 1060, h: 700, singleton: true, desktop: true, category: 'Média', featured: true, desc: 'Montage vidéo dans le navigateur : timeline multi-pistes, découpe, fondus, textes, audio — export WebM (MediaRecorder).', hint: 'Monter une vidéo et l’exporter en WebM' },
+  { id: 'aldb', name: 'Aliz-DB', icon: '🗄️', w: 860, h: 600, singleton: true, desktop: false, category: 'Système', featured: true, desc: 'Mini moteur SQL embarqué : CREATE TABLE, INSERT, SELECT … JOIN … WHERE … ORDER BY … LIMIT, UPDATE, DELETE — persistant dans le VFS. Commande `sql` dans le terminal.', hint: 'Base de données SQL dans l’OS' },
+  { id: 'automator', name: 'Automatisations', icon: '⚡', w: 760, h: 620, singleton: true, desktop: true, category: 'Système', featured: true, desc: 'Règles « quand → alors » : à l’ouverture d’une app, d’un fichier, à une alarme ou une heure fixe → notification, ouvrir une app, commande terminal, déplacer un fichier, sauvegarder…', hint: 'Automatiser l’OS (règles quand/alors)' }
 ]);
 
 export class AppError extends Error {

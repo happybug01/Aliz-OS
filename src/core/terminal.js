@@ -7,6 +7,9 @@ import { OS_VERSION } from './seed.js';
 // v1.22.0
 import { grepVfs } from './grep.js';
 import { zipDir, zipNameFor } from './zipfs.js';
+// v1.23.0 — Aliz-DB + événements fichiers (automatisations)
+import { sanitizeDb, exec, formatTable } from './sql.js';
+import { loadJson, saveJson } from './datastore.js';
 
 export class TerminalError extends Error {
   constructor(code, message) {
@@ -123,7 +126,10 @@ const COMMANDS = {
       const text = args.slice(0, gt).join(' ');
       const file = args[gt + 1];
       if (!file) throw new TerminalError('USAGE', 'Usage : echo texte > fichier');
-      writeFile(ctx.vfs, resolvePath(ctx.session, file), text + '\n');
+      const p = resolvePath(ctx.session, file);
+      const existed = exists(ctx.vfs, p);
+      writeFile(ctx.vfs, p, text + '\n');
+      ctx.emit && ctx.emit(existed ? 'file-modified' : 'file-created', { path: p });
       return { out: '' };
     }
   },
@@ -132,7 +138,9 @@ const COMMANDS = {
     desc: 'Créer un dossier',
     run: (args, ctx) => {
       if (args.length === 0) throw new TerminalError('USAGE', 'Usage : mkdir <dossier>');
-      mkdir(ctx.vfs, resolvePath(ctx.session, args[0]), { recursive: args.includes('-p') });
+      const p = resolvePath(ctx.session, args[0]);
+      mkdir(ctx.vfs, p, { recursive: args.includes('-p') });
+      ctx.emit && ctx.emit('file-created', { path: p });
       return { out: '' };
     }
   },
@@ -156,9 +164,11 @@ const COMMANDS = {
       const target = resolvePath(ctx.session, paths[0]);
       if (force) {
         remove(ctx.vfs, target);
+        ctx.emit && ctx.emit('file-deleted', { path: target });
         return { out: `Supprimé définitivement : ${target}` };
       }
       const res = moveToTrash(ctx.vfs, target);
+      ctx.emit && ctx.emit('file-deleted', { path: target });
       return { out: `Mis à la corbeille : ${target} (restaurable avec « restore ${res.trashName} »)` };
     }
   },
@@ -181,6 +191,7 @@ const COMMANDS = {
     run: (args, ctx) => {
       if (args.length === 0) throw new TerminalError('USAGE', 'Usage : restore <nom>');
       const back = restoreFromTrash(ctx.vfs, args[0]);
+      ctx.emit && ctx.emit('file-created', { path: back });
       return { out: `Restauré : ${back}` };
     }
   },
@@ -312,6 +323,22 @@ const COMMANDS = {
       const total = results.reduce((s, r) => s + r.matches.length, 0);
       lines.push(`— ${total} occurrence(s) dans ${results.length} fichier(s)`);
       return { out: lines.join('\n') };
+    }
+  },
+  // v1.23.0 — mini base SQL embarquée
+  sql: {
+    usage: 'sql <requête…>',
+    desc: 'Exécuter une requête SQL (Aliz-DB) : SELECT/INSERT/CREATE/UPDATE/DELETE/SHOW TABLES',
+    run: (args, ctx) => {
+      const q = args.join(' ').trim();
+      if (!q) throw new TerminalError('USAGE', 'Usage : sql SELECT * FROM ma_table');
+      let db = sanitizeDb(loadJson(ctx.vfs, 'aldb', null));
+      const r = exec(db, q);
+      if (['create', 'drop', 'insert', 'update', 'delete'].includes(r.statement)) {
+        saveJson(ctx.vfs, 'aldb', db);
+        if (ctx.changed) ctx.changed();
+      }
+      return { out: formatTable(r) };
     }
   },
   // v1.22.0 — exporter un dossier en .zip (téléchargé)

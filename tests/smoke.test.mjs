@@ -255,7 +255,7 @@ test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async
 test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
   const { APPS, listApps } = await import('../src/core/apps.js');
   const NEW20 = ['todo', 'calendar', 'contacts', 'pomodoro', 'mdeditor', 'sheet', 'units', 'currency', 'devtools', 'passgen', 'vault', 'weather', 'news', 'worldclock', 'translator', 'audio', 'images', 'g2048', 'snake', 'hangman'];
-  assert.equal(APPS.length, 79, '72 apps + 7 apps v1.22.0 = 79');
+  assert.equal(APPS.length, 82, '79 apps + 3 grosses apps v1.23.0 = 82');
   for (const id of NEW20) {
     assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
   }
@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.22.0'), 'cache-bust v1.22.0');
+  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.22.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.23.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -503,7 +503,7 @@ test('v1.22.0 : 15 nouvelles fonctions câblées (bureau perso, app lock, zip, g
   }
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   for (const m of ['deskitems', 'applock', 'appshortcuts', 'zipfs', 'grep', 'preview', 'usage', 'alarms', 'paint', 'code39', 'achievements']) {
-    assert.ok(idx.includes(`core/${m}.js?v=1.22.0`), `core/${m}.js dans l'import map`);
+    assert.ok(idx.includes(`core/${m}.js?v=1.23.0`), `core/${m}.js dans l'import map`);
   }
   const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
   for (const id of NEW7) assert.ok(new RegExp(`${id}:\\s*\\w+App\\.mount`).test(winSrc), `LOADERS[${id}]`);
@@ -528,5 +528,35 @@ test('v1.22.0 : 15 nouvelles fonctions câblées (bureau perso, app lock, zip, g
   for (const cls of ['.widget', '.sticky', '.fe-preview', '.ac-chart', '.pt-canvas', '.pb-stage', '.ss-img', '.bc-out', '.sc-bar', '.aide-doc']) {
     assert.ok(css.includes(cls), `classe ${cls}`);
   }
-  assert.ok(idx.includes('v=1.22.0'), 'cache-bust v1.22.0');
+  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
+});
+
+test('v1.23.0 : 3 GROSSES nouveautés câblées (Studio Vidéo 🎬, Aliz-DB 🗄️ SQL, Automatisations ⚡)', async () => {
+  const { APPS } = await import('../src/core/apps.js');
+  const BIG3 = ['videostudio', 'aldb', 'automator'];
+  for (const id of BIG3) {
+    assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
+    const mod = await import(`../src/apps/${id}.js`);
+    assert.equal(typeof mod.mount, 'function', `${id}.js exporte mount()`);
+  }
+  const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
+  for (const m of ['sql', 'videoedit', 'automations']) {
+    assert.ok(idx.includes(`core/${m}.js?v=1.23.0`), `core/${m}.js dans l'import map`);
+  }
+  const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  for (const id of BIG3) assert.ok(new RegExp(`${id}:\\s*\\w+App\\.mount`).test(winSrc), `LOADERS[${id}]`);
+  const mainSrc = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(mainSrc.includes("ctx.emit") && mainSrc.includes("runActions") && mainSrc.includes("automationCtx"), 'main: moteur d’automatisations + emit');
+  assert.ok(mainSrc.includes("emit('app-opened'") && mainSrc.includes("emit('startup'") && mainSrc.includes("emit('daily'") && mainSrc.includes("emit('alarm'"), 'main: déclencheurs startup/app/daily/alarm');
+  const termSrc = await readFile(join(ROOT, 'src/core/terminal.js'), 'utf8');
+  assert.ok(termSrc.includes('sql: {') && termSrc.includes("emit('file-created'") && termSrc.includes("emit('file-deleted'"), 'terminal: commande sql + événements fichiers');
+  const vs = await readFile(join(ROOT, 'src/apps/videostudio.js'), 'utf8');
+  assert.ok(vs.includes('MediaRecorder') && vs.includes('captureStream') && vs.includes('framePlan'), 'videostudio: export WebM + rendu framePlan');
+  const db = await readFile(join(ROOT, 'src/apps/aldb.js'), 'utf8');
+  assert.ok(db.includes('exec(db') && db.includes('formatTable'), 'aldb: exécution SQL + grille');
+  const au = await readFile(join(ROOT, 'src/apps/automator.js'), 'utf8');
+  assert.ok(au.includes('sanitizeRule') && au.includes('runActions'), 'automator: édition + test des règles');
+  const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.vs-clip', '.vs-timeline', '.db-sql', '.au-rule']) assert.ok(css.includes(cls), `classe ${cls}`);
+  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
 });

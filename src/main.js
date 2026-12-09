@@ -31,6 +31,11 @@ import { findShortcutForEvent } from './core/appshortcuts.js';
 import { createUsage, sanitizeUsage, recordOpen, tick } from './core/usage.js';
 import { sanitizeAlarms, dueAlarms, markFired, fmtAlarm } from './core/alarms.js';
 import { beepSeq } from './core/gamekit.js';
+// v1.23.0 — automatisations + terminal caché pour les commandes
+import { sanitizeRules, rulesForEvent, runActions, markDaily } from './core/automations.js';
+import { createSession, runCommand } from './core/terminal.js';
+import { rename, readFile } from './core/vfs.js';
+import { loadJson, saveJson } from './core/datastore.js';
 
 const TASKBAR_H = () => (document.body.classList.contains('mobile') ? 64 : 52);
 
@@ -385,6 +390,8 @@ async function start() {
   windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
   // v1.22.0 : handle de débogage/e2e (console : __aliz.openApp('clock'))
   window.__aliz = ctx;
+  // v1.23.0 : déclencheur « démarrage » des automatisations
+  setTimeout(() => { try { ctx.emit('startup'); } catch { /* noop */ } }, 1500);
 
   // appelé par le Store après install/désinstall
   ctx.refreshApps = () => {
@@ -424,7 +431,10 @@ async function start() {
       recordOpen(ctx.settings.usage, appId);
       ctx.changed();
     } catch { /* noop */ }
-    return windows.open(appId, opts);
+    const w = windows.open(appId, opts);
+    // v1.23.0 — déclencheur « app ouverte » pour les automatisations
+    if (w) ctx.emit && ctx.emit('app-opened', { appId });
+    return w;
   };
   ctx.focusOrRestore = (id) => windows.focusOrRestore(id);
   ctx.closeWindow = (id) => windows.close(id);
@@ -454,12 +464,75 @@ async function start() {
           markFired(a, new Date());
           ctx.notify(`⏰ Alarme ${fmtAlarm(a)}${a.label ? ` — ${a.label}` : ''}`, 'info', 9000);
           try { beepSeq([[880, 110], [1046, 110], [1318, 220]]); } catch { /* noop */ }
+          // v1.23.0 — déclencheur « alarme » pour les automatisations
+          try { ctx.emit && ctx.emit('alarm', { label: a.label || fmtAlarm(a) }); } catch { /* noop */ }
         }
         ctx.settings.alarms = alarms;
         ctx.changed();
       }
     } catch { /* noop */ }
+    // v1.23.0 : déclencheur « tous les jours à HH:MM » (dédupliqué via lastDaily persisté)
+    try { ctx.emit && ctx.emit('daily'); } catch { /* noop */ }
   }, 20000);
+
+  // v1.23.0 — ⚡ automatisations : moteur de règles « quand → alors »
+  const hiddenSession = createSession('/');
+  const hiddenTermCtx = {
+    vfs: ctx.vfs,
+    session: hiddenSession,
+    settings: ctx.settings,
+    now: () => Date.now(),
+    openApp: (id) => ctx.openApp(id),
+    exportSave: () => ctx.exportSaveNow(),
+    setSetting: (k, v) => ctx.setSetting(k, v),
+    stats: () => ({ files: 0, dirs: 0 }),
+    vfsSize: () => 0,
+    formatBytes: (n) => `${n} o`,
+    emit: (t2, d) => ctx.emit && ctx.emit(t2, d)
+  };
+  ctx.runCommandLine = (cmd) => {
+    const res = runCommand(String(cmd), hiddenTermCtx);
+    return res && res.out ? String(res.out) : '';
+  };
+  ctx.automationCtx = {
+    notify: (m, type, timeout) => ctx.notify(m, type, timeout),
+    openApp: (id) => ctx.openApp(id),
+    runCmd: (cmd) => Promise.resolve(ctx.runCommandLine(cmd)),
+    moveFile: (from, to) => {
+      try { rename(ctx.vfs, from, to); ctx.changed(); return true; } catch { return false; }
+    },
+    copyFile: (from, to) => {
+      try { writeFile(ctx.vfs, to, readFile(ctx.vfs, from)); ctx.changed(); return true; } catch { return false; }
+    },
+    save: () => ctx.exportSaveNow(),
+    lock: () => ctx.lock(),
+    sound: () => { try { beepSeq([[660, 120], [880, 220]]); } catch { /* noop */ } }
+  };
+  ctx.emit = async (type, data = {}) => {
+    try {
+      const rules = sanitizeRules(loadJson(ctx.vfs, 'automations', []));
+      const event = { type, ...data, at: new Date() };
+      const matched = rulesForEvent(rules, event);
+      if (!matched.length) return;
+      let rulesChanged = false;
+      for (const rule of matched) {
+        if (rule.trigger.type === 'daily') { markDaily(rule, event.at); rulesChanged = true; }
+        const results = await runActions(rule, ctx.automationCtx);
+        const log = (loadJson(ctx.vfs, 'automations-log', []) || []).slice(0, 99);
+        log.unshift({
+          at: event.at.toISOString(), ruleId: rule.id, ruleName: rule.name, eventType: type,
+          results: results.map((r) => ({ action: r.action, ok: r.ok, detail: r.detail }))
+        });
+        saveJson(ctx.vfs, 'automations-log', log);
+        const okN = results.filter((r) => r.ok).length;
+        ctx.notify(`⚡ Règle « ${rule.name} » : ${okN}/${results.length} action(s)`, 'info', 5000);
+      }
+      if (rulesChanged) saveJson(ctx.vfs, 'automations', rules);
+      ctx.changed();
+    } catch (err) {
+      console.warn('[automations]', err);
+    }
+  };
 
   // v1.20.0 : rejouer la visite guidée depuis « À propos »
   ctx.replayTour = () => runTour(app, ctx, { replay: true });

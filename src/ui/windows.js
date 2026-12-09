@@ -45,6 +45,10 @@ import * as activiteApp from '../apps/activite.js';
 import * as succesApp from '../apps/succes.js';
 import * as aideApp from '../apps/aide.js';
 import { reportGame } from '../core/gamekit.js'; // v1.22.0 : succès des jeux
+// v1.23.0
+import * as videostudioApp from '../apps/videostudio.js';
+import * as aldbApp from '../apps/aldb.js';
+import * as automatorApp from '../apps/automator.js';
 
 const LOADERS = {
   files: filesApp.mount,
@@ -88,7 +92,11 @@ const LOADERS = {
   barcode: barcodeApp.mount,
   activite: activiteApp.mount,
   succes: succesApp.mount,
-  aide: aideApp.mount
+  aide: aideApp.mount,
+  // v1.23.0
+  videostudio: videostudioApp.mount,
+  aldb: aldbApp.mount,
+  automator: automatorApp.mount
 };
 
 // Charge à la demande les apps du Store (non préinstallées) et les apps
