@@ -41,7 +41,41 @@ export function loadBest(winCtx, gameId) {
 export function saveBest(winCtx, gameId, best) {
   saveJson(winCtx.vfs, gameId, { best });
   if (winCtx.changed) winCtx.changed();
+  reportGame(winCtx, gameId, best); // v1.22.0 : succès (achievements)
   return best;
+}
+
+// ---- v1.22.0 : succès (achievements) ----
+import { APPS } from './apps.js';
+import {
+  createStats, sanitizeStats, sanitizeUnlocked,
+  recordPlay, recordScore, newlyUnlocked
+} from './achievements.js';
+
+export function loadAchievements(winCtx) {
+  const raw = loadJson(winCtx.vfs, 'achievements', null) || {};
+  return { stats: sanitizeStats(raw.stats), unlocked: sanitizeUnlocked(raw.unlocked) };
+}
+
+function totalGameCount() {
+  return APPS.filter((a) => a.category === 'Jeux').length;
+}
+
+// Enregistre une partie lancée (appelé au montage d'une app Jeux) et/ou un score.
+export function reportGame(winCtx, gameId, score) {
+  if (!winCtx || !winCtx.vfs || !gameId) return [];
+  const data = loadAchievements(winCtx);
+  recordPlay(data.stats, gameId);
+  if (typeof score === 'number' && Number.isFinite(score)) recordScore(data.stats, gameId, Math.max(0, score));
+  const fresh = newlyUnlocked(data.stats, data.unlocked, { totalGames: totalGameCount() });
+  if (fresh.length) data.unlocked = [...new Set([...data.unlocked, ...fresh.map((d) => d.id)])];
+  saveJson(winCtx.vfs, 'achievements', data);
+  if (winCtx.changed) winCtx.changed();
+  for (const d of fresh) {
+    try { winCtx.notify(`🏆 Succès débloqué : ${d.name} — ${d.desc}`, 'success', 7000); } catch { /* noop */ }
+    try { beepSeq([[880, 90], [1174, 90], [1568, 180]]); } catch { /* noop */ }
+  }
+  return fresh;
 }
 
 // ---- coquille d'app de jeu : barre score/record + scène (canvas OU DOM) + overlay + pad + astuce ----

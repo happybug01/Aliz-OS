@@ -4,6 +4,9 @@ import { moveToTrash, listTrash, restoreFromTrash, purgeTrash } from './trash.js
 import { isValidAppId } from './apps.js';
 import { isValidWallpaper, getWallpaper, THEMES, WALLPAPERS, formatDateLong } from './settings.js';
 import { OS_VERSION } from './seed.js';
+// v1.22.0
+import { grepVfs } from './grep.js';
+import { zipDir, zipNameFor } from './zipfs.js';
 
 export class TerminalError extends Error {
   constructor(code, message) {
@@ -286,6 +289,43 @@ const COMMANDS = {
           `   Sauvegarde auto : ${ctx.settings.autosave ? 'activée' : 'désactivée'}`
         ].join('\n')
       };
+    }
+  },
+  // v1.22.0 — recherche plein texte dans le VFS
+  grep: {
+    usage: 'grep <texte> [chemin] [-i]',
+    desc: 'Rechercher du texte dans le contenu des fichiers (récursif)',
+    run: (args, ctx) => {
+      const ci = args.includes('-i');
+      const paths = args.filter((a) => !a.startsWith('-'));
+      if (paths.length === 0) throw new TerminalError('USAGE', 'Usage : grep <texte> [chemin] [-i]');
+      const q = paths[0];
+      const dir = resolvePath(ctx.session, paths[1] || '.');
+      const results = grepVfs(ctx.vfs, q, { dir, caseSensitive: !ci });
+      if (!results.length) return { out: `aucun résultat pour « ${q} » dans ${dir}` };
+      const lines = [];
+      for (const r of results.slice(0, 30)) {
+        for (const m of r.matches.slice(0, 3)) {
+          lines.push(`${r.path}:${m.lineNo}: ${m.line.trim().slice(0, 120)}`);
+        }
+      }
+      const total = results.reduce((s, r) => s + r.matches.length, 0);
+      lines.push(`— ${total} occurrence(s) dans ${results.length} fichier(s)`);
+      return { out: lines.join('\n') };
+    }
+  },
+  // v1.22.0 — exporter un dossier en .zip (téléchargé)
+  zip: {
+    usage: 'zip <dossier>',
+    desc: 'Exporter un dossier du VFS en fichier .zip téléchargé',
+    run: (args, ctx) => {
+      if (args.length === 0) throw new TerminalError('USAGE', 'Usage : zip <dossier>');
+      const dir = resolvePath(ctx.session, args[0]);
+      const bytes = zipDir(ctx.vfs, dir);
+      const name = zipNameFor(dir);
+      if (typeof ctx.downloadZip === 'function') ctx.downloadZip(name, bytes);
+      else return { out: `⚠️ téléchargement indisponible ici — ${name} (${bytes.length} o) prêt, utilisez l’Explorateur 📦` };
+      return { out: `📦 ${name} exporté (${bytes.length} o) — téléchargé sur cette machine.` };
     }
   }
 };

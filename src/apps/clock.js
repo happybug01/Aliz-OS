@@ -5,6 +5,8 @@ import {
   createCountdown, startCountdown, pauseCountdown, resetCountdown, tickCountdown,
   formatDuration, formatCountdown
 } from '../core/clock.js';
+// v1.22.0 — alarmes multiples
+import { sanitizeAlarms, fmtAlarm, WEEKDAYS } from '../core/alarms.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -15,6 +17,7 @@ export function mount(body, winCtx) {
       <button class="ck-tab" data-tab="chrono">⏱ Chronomètre</button>
       <button class="ck-tab" data-tab="minuteur">⏳ Minuteur</button>
       <button class="ck-tab" data-tab="monde">🌍 Monde</button>
+      <button class="ck-tab" data-tab="alarmes">⏰ Alarmes</button>
     </nav>
     <div class="ck-panels">
       <section class="ck-panel" data-panel="horloge">
@@ -30,6 +33,15 @@ export function mount(body, winCtx) {
       </section>
       <section class="ck-panel ck-monde" data-panel="monde" hidden>
         <div class="ck-worldlist"></div>
+      </section>
+      <section class="ck-panel ck-alarmes" data-panel="alarmes" hidden>
+        <div class="ck-set">
+          <input class="al-time" type="time" value="07:30" aria-label="Heure de l'alarme" />
+          <input class="al-label fx-input" placeholder="Libellé (ex. Réveil)" maxlength="60" aria-label="Libellé" />
+          <button class="st-btn al-add">➕ Ajouter</button>
+        </div>
+        <div class="al-days fx-toolbar"></div>
+        <div class="al-list fx-list"></div>
       </section>
       <section class="ck-panel" data-panel="minuteur" hidden>
         <div class="ck-set">
@@ -157,6 +169,69 @@ export function mount(body, winCtx) {
   });
   renderCd();
   syncCdButton();
+
+  // ---- v1.22.0 : alarmes multiples (déclenchement géré par main.js) ----
+  let alDays = []; // vide = tous les jours
+  const alList = app.querySelector('.al-list');
+  const alDaysEl = app.querySelector('.al-days');
+  WEEKDAYS.forEach((label, i) => {
+    const b = document.createElement('button');
+    b.className = 'fe-btn al-day';
+    b.type = 'button';
+    b.textContent = label;
+    b.title = 'Limiter à ce jour (sinon : tous les jours)';
+    b.addEventListener('click', () => {
+      const j = alDays.indexOf(i);
+      if (j >= 0) alDays.splice(j, 1); else alDays.push(i);
+      b.classList.toggle('current', j < 0);
+    });
+    alDaysEl.appendChild(b);
+  });
+  const getAlarms = () => sanitizeAlarms(winCtx.settings.alarms || []);
+  const saveAlarms = (list) => { winCtx.settings.alarms = sanitizeAlarms(list); winCtx.changed(); };
+  function renderAlarms() {
+    const list = getAlarms();
+    alList.innerHTML = '';
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'fx-empty';
+      d.textContent = 'Aucune alarme — ajoutez-en une ci-dessus (elle sonnera même fenêtre fermée, avec une notification 🔔).';
+      alList.appendChild(d);
+      return;
+    }
+    for (const a of list) {
+      const row = document.createElement('div');
+      row.className = 'fx-item al-row' + (a.enabled ? '' : ' disabled');
+      row.innerHTML = `<button class="fe-btn al-toggle" title="Activer/désactiver">${a.enabled ? '🔔' : '🔕'}</button><b class="al-time-txt"></b><span class="fx-grow al-label-txt"></span><span class="fx-muted al-days-txt"></span><button class="fe-btn al-del" title="Supprimer">✕</button>`;
+      row.querySelector('.al-time-txt').textContent = fmtAlarm(a);
+      row.querySelector('.al-label-txt').textContent = a.label || '(sans libellé)';
+      row.querySelector('.al-days-txt').textContent = a.days && a.days.length ? a.days.map((d) => WEEKDAYS[d]).join(' ') : 'tous les jours';
+      row.querySelector('.al-toggle').addEventListener('click', () => {
+        const cur = getAlarms();
+        const x = cur.find((z) => z.id === a.id);
+        if (x) x.enabled = !x.enabled;
+        saveAlarms(cur);
+        renderAlarms();
+      });
+      row.querySelector('.al-del').addEventListener('click', () => {
+        saveAlarms(getAlarms().filter((z) => z.id !== a.id));
+        renderAlarms();
+      });
+      alList.appendChild(row);
+    }
+  }
+  app.querySelector('.al-add').addEventListener('click', () => {
+    const t = app.querySelector('.al-time').value || '07:30';
+    const [hh, mm] = t.split(':').map(Number);
+    if (!Number.isInteger(hh) || !Number.isInteger(mm)) return;
+    const label = app.querySelector('.al-label').value.trim();
+    const list = getAlarms();
+    list.push({ id: `al-${Date.now().toString(36)}`, hh, mm, label, days: [...alDays], enabled: true });
+    saveAlarms(list);
+    winCtx.notify(`⏰ Alarme ${fmtAlarm({ hh, mm })} ajoutée`, 'success');
+    renderAlarms();
+  });
+  renderAlarms();
 
   return () => {
     clearInterval(clockTimer);

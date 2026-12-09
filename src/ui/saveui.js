@@ -14,6 +14,19 @@ export function downloadTextFile(filename, text, mime = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+// v1.22.0 : téléchargement de données binaires (zip, png, …)
+export function downloadBytes(filename, bytes, mime = 'application/octet-stream') {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 export async function exportCurrentSave(ctx, progress) {
   const p = progress || (ctx.progress && ctx.progress.show('💾 Préparation de la sauvegarde…'));
   try {

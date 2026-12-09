@@ -8,6 +8,11 @@ import { isValidPin, newSalt, hashPin, verifyPin } from '../core/pin.js';
 import * as accounts from '../core/accounts.js';
 import { exportSave } from '../core/save.js';
 import { remoteLogin, remotePush, remotePullMeta, encryptSave, decryptSave, isEncryptedPayload, encodePairing } from '../core/remote.js';
+// v1.22.0
+import { allApps } from '../core/publisher.js';
+import { APPS } from '../core/apps.js';
+import { toggleAppLock } from '../core/applock.js';
+import { parseCombo, formatCombo, sanitizeAppShortcuts, conflictsWithGlobal } from '../core/appshortcuts.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -52,6 +57,9 @@ export function mount(body, winCtx) {
           <span>Ne pas déranger (masque les notifications sauf erreurs)</span>
           <input class="st-dnd" type="checkbox" />
         </label>
+        <h3>🔐 Applications verrouillées</h3>
+        <p class="st-hint">Les apps cochées demandent le <b>code de verrouillage</b> à chaque ouverture (défini ci-dessus).</p>
+        <div class="st-applock-list fx-list"></div>
       </section>
       <section class="st-panel" data-panel="apparence" hidden>
         <h2>Apparence</h2>
@@ -121,6 +129,14 @@ export function mount(body, winCtx) {
         <div class="st-field"><span>Format de sauvegarde</span><span>v1 (.alizeos.json)</span></div>
         <div class="st-field"><span>Fichiers / dossiers</span><span class="st-counts">—</span></div>
         <div class="st-field"><span>Navigateur</span><span class="st-browser"></span></div>
+        <h3>⌨️ Raccourcis vers des applications</h3>
+        <p class="st-hint">Ex. <code>Ctrl+Alt+C</code> ouvre la Calculatrice. Minimum un modificateur (Ctrl/Alt/Meta), sans conflit avec les raccourcis système.</p>
+        <div class="st-field st-shortcut-add">
+          <select class="sc-app"></select>
+          <input class="sc-combo fx-input" placeholder="Ctrl+Alt+C" maxlength="24" aria-label="Raccourci" />
+          <button class="st-btn sc-add">➕ Ajouter</button>
+        </div>
+        <div class="st-shortcut-list fx-list"></div>
       </section>
     </div>
   `;
@@ -267,6 +283,84 @@ export function mount(body, winCtx) {
   const dndToggle = app.querySelector('.st-dnd');
   dndToggle.checked = winCtx.settings.dnd;
   dndToggle.addEventListener('change', () => winCtx.setSetting('dnd', dndToggle.checked));
+
+  // ---- v1.22.0 : verrouillage d'applications ----
+  const applockList = app.querySelector('.st-applock-list');
+  function renderAppLock() {
+    const catalog = allApps(winCtx.vfs, APPS);
+    applockList.innerHTML = '';
+    for (const a of catalog) {
+      const row = document.createElement('label');
+      row.className = 'fx-item st-applock-row';
+      row.innerHTML = `<input type="checkbox" class="st-applock-cb" /><span>${a.icon}</span><span class="fx-grow"></span>`;
+      row.querySelector('.fx-grow').textContent = a.name;
+      const cb = row.querySelector('.st-applock-cb');
+      cb.checked = (winCtx.settings.lockedApps || []).includes(a.id);
+      cb.addEventListener('change', () => {
+        winCtx.settings.lockedApps = toggleAppLock(winCtx.settings, a.id);
+        winCtx.changed();
+        winCtx.notify(cb.checked ? `🔐 « ${a.name} » verrouillée` : `🔓 « ${a.name} » déverrouillée`, 'info');
+      });
+      applockList.appendChild(row);
+    }
+  }
+  renderAppLock();
+
+  // ---- v1.22.0 : raccourcis personnalisés ----
+  const scApp = app.querySelector('.sc-app');
+  const scCombo = app.querySelector('.sc-combo');
+  const scList = app.querySelector('.st-shortcut-list');
+  {
+    const catalog = allApps(winCtx.vfs, APPS);
+    for (const a of catalog) {
+      const o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = `${a.icon} ${a.name}`;
+      scApp.appendChild(o);
+    }
+  }
+  function renderShortcuts() {
+    const map = winCtx.settings.appShortcuts || {};
+    scList.innerHTML = '';
+    const entries = Object.entries(map);
+    if (!entries.length) {
+      const d = document.createElement('div');
+      d.className = 'fx-empty';
+      d.textContent = 'Aucun raccourci personnalisé.';
+      scList.appendChild(d);
+      return;
+    }
+    const catalog = allApps(winCtx.vfs, APPS);
+    for (const [combo, appId] of entries) {
+      const a = catalog.find((x) => x.id === appId);
+      const row = document.createElement('div');
+      row.className = 'fx-item';
+      row.innerHTML = `<kbd></kbd><span class="fx-grow"></span><button class="fe-btn sc-del" title="Supprimer">✕</button>`;
+      row.querySelector('kbd').textContent = combo;
+      row.querySelector('.fx-grow').textContent = `${a ? a.icon : '📦'} ${a ? a.name : appId}`;
+      row.querySelector('.sc-del').addEventListener('click', () => {
+        const next = { ...(winCtx.settings.appShortcuts || {}) };
+        delete next[combo];
+        winCtx.setSetting('appShortcuts', sanitizeAppShortcuts(next, catalog.map((x) => x.id)));
+        winCtx.changed();
+        renderShortcuts();
+      });
+      scList.appendChild(row);
+    }
+  }
+  app.querySelector('.sc-add').addEventListener('click', () => {
+    const combo = parseCombo(scCombo.value);
+    if (!combo) { winCtx.notify('Raccourci invalide : ex. Ctrl+Alt+C (au moins un modificateur + une touche).', 'error'); return; }
+    if (conflictsWithGlobal(combo)) { winCtx.notify(`« ${formatCombo(combo)} » est déjà un raccourci système — choisissez un autre.`, 'error'); return; }
+    const catalog = allApps(winCtx.vfs, APPS);
+    const map = { ...(winCtx.settings.appShortcuts || {}), [formatCombo(combo)]: scApp.value };
+    winCtx.setSetting('appShortcuts', sanitizeAppShortcuts(map, catalog.map((a) => a.id)));
+    winCtx.changed();
+    winCtx.notify(`⌨️ ${formatCombo(combo)} → ${scApp.selectedOptions[0].textContent}`, 'success');
+    scCombo.value = '';
+    renderShortcuts();
+  });
+  renderShortcuts();
 
   const autosaveToggle = app.querySelector('.st-autosave');
   autosaveToggle.checked = winCtx.settings.autosave;

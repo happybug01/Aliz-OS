@@ -255,7 +255,7 @@ test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async
 test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
   const { APPS, listApps } = await import('../src/core/apps.js');
   const NEW20 = ['todo', 'calendar', 'contacts', 'pomodoro', 'mdeditor', 'sheet', 'units', 'currency', 'devtools', 'passgen', 'vault', 'weather', 'news', 'worldclock', 'translator', 'audio', 'images', 'g2048', 'snake', 'hangman'];
-  assert.equal(APPS.length, 72, '64 préinstallées + 8 dans le Store');
+  assert.equal(APPS.length, 79, '72 apps + 7 apps v1.22.0 = 79');
   for (const id of NEW20) {
     assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
   }
@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.21.0'), 'cache-bust v1.21.0');
+  assert.ok(idx.includes('v=1.22.0'), 'cache-bust v1.22.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.21.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.22.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -491,4 +491,42 @@ test('v1.19.0 : Studio Dev — import puis coder (ouvrir dans l\u2019éditeur, d
   assert.ok(src.includes("setView('studio')"), 'bascule vers l\u2019onglet Studio');
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   assert.ok(css.includes('.dev-import-result'), 'styles de la bannière');
+});
+
+test('v1.22.0 : 15 nouvelles fonctions câblées (bureau perso, app lock, zip, grep, aperçu, raccourcis, activité, alarmes, paint, photomaton, capture, code-barres, succès, aide)', async () => {
+  const { APPS } = await import('../src/core/apps.js');
+  const NEW7 = ['paint', 'photobooth', 'screenshot', 'barcode', 'activite', 'succes', 'aide'];
+  for (const id of NEW7) {
+    assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
+    const mod = await import(`../src/apps/${id}.js`);
+    assert.equal(typeof mod.mount, 'function', `${id}.js exporte mount()`);
+  }
+  const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
+  for (const m of ['deskitems', 'applock', 'appshortcuts', 'zipfs', 'grep', 'preview', 'usage', 'alarms', 'paint', 'code39', 'achievements']) {
+    assert.ok(idx.includes(`core/${m}.js?v=1.22.0`), `core/${m}.js dans l'import map`);
+  }
+  const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  for (const id of NEW7) assert.ok(new RegExp(`${id}:\\s*\\w+App\\.mount`).test(winSrc), `LOADERS[${id}]`);
+  assert.ok(winSrc.includes('reportGame('), 'succès hookés au lancement des jeux');
+  const gk = await readFile(join(ROOT, 'src/core/gamekit.js'), 'utf8');
+  assert.ok(gk.includes('reportGame') && gk.includes('achievements'), 'gamekit: reportGame/succès');
+  const mainSrc = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('isAppLocked') && mainSrc.includes('checkAppLockPin'), 'main: app lock à l\u2019ouverture');
+  assert.ok(mainSrc.includes('findShortcutForEvent'), 'main: raccourcis perso');
+  assert.ok(mainSrc.includes('dueAlarms') && mainSrc.includes('recordOpen'), 'main: alarmes + activité');
+  const desk = await readFile(join(ROOT, 'src/ui/desktop.js'), 'utf8');
+  assert.ok(desk.includes('makeDraggable') && desk.includes('renderWidgets') && desk.includes('renderStickies'), 'desktop: icônes drag + widgets + post-it');
+  const files = await readFile(join(ROOT, 'src/apps/files.js'), 'utf8');
+  assert.ok(files.includes('fe-zip') && files.includes('fe-unzip') && files.includes('fe-grep') && files.includes('fe-preview'), 'explorateur: zip/grep/aperçu');
+  const term = await readFile(join(ROOT, 'src/core/terminal.js'), 'utf8');
+  assert.ok(term.includes('grep:') && term.includes('zip:'), 'terminal: commandes grep + zip');
+  const clock = await readFile(join(ROOT, 'src/apps/clock.js'), 'utf8');
+  assert.ok(clock.includes('data-tab="alarmes"'), 'horloge: onglet alarmes');
+  const set = await readFile(join(ROOT, 'src/apps/settings.js'), 'utf8');
+  assert.ok(set.includes('st-applock-list') && set.includes('st-shortcut-list'), 'settings: app lock + raccourcis');
+  const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.widget', '.sticky', '.fe-preview', '.ac-chart', '.pt-canvas', '.pb-stage', '.ss-img', '.bc-out', '.sc-bar', '.aide-doc']) {
+    assert.ok(css.includes(cls), `classe ${cls}`);
+  }
+  assert.ok(idx.includes('v=1.22.0'), 'cache-bust v1.22.0');
 });

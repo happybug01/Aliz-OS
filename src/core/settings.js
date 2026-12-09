@@ -1,5 +1,11 @@
 import { sanitizeBookmarks } from './browser.js';
 import { sanitizeRecent } from './recent.js';
+// v1.22.0
+import { sanitizeWidgets, sanitizeStickies, sanitizeIconPositions, defaultWidgets } from './deskitems.js';
+import { sanitizeLockedApps } from './applock.js';
+import { sanitizeAppShortcuts } from './appshortcuts.js';
+import { sanitizeAlarms } from './alarms.js';
+import { sanitizeUsage } from './usage.js';
 
 export class SettingsError extends Error {
   constructor(code, message) {
@@ -44,7 +50,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
   bookmarks: [],
   recentFiles: [],
   customWallpaper: '',
-  blockedMode: 'reader'
+  blockedMode: 'reader',
+  // v1.22.0
+  lockedApps: [],
+  appShortcuts: {},
+  widgets: null,      // null = widgets par défaut au premier rendu
+  stickies: [],
+  iconPositions: {},
+  alarms: [],
+  usage: null         // null = createUsage() au premier usage
 });
 
 export const BLOCKED_MODES = [
@@ -92,6 +106,14 @@ export function sanitizeSettings(input) {
     out.customWallpaper = input.customWallpaper;
   }
   if (isValidBlockedMode(input.blockedMode)) out.blockedMode = input.blockedMode;
+  // v1.22.0
+  out.lockedApps = sanitizeLockedApps(input.lockedApps);
+  out.appShortcuts = sanitizeAppShortcuts(input.appShortcuts, null);
+  out.widgets = input.widgets == null ? null : sanitizeWidgets(input.widgets);
+  out.stickies = sanitizeStickies(input.stickies);
+  out.iconPositions = sanitizeIconPositions(input.iconPositions);
+  out.alarms = sanitizeAlarms(input.alarms);
+  out.usage = input.usage == null ? null : sanitizeUsage(input.usage);
   return out;
 }
 
@@ -110,6 +132,13 @@ export function setSetting(settings, key, value) {
 
 export function getWallpaper(id) {
   return WALLPAPERS.find((w) => w.id === id) || WALLPAPERS[0];
+}
+
+// v1.22.0 : widgets effectifs (défaut si jamais définis)
+export function effectiveWidgets(settings) {
+  if (Array.isArray(settings.widgets) && settings.widgets.length > 0) return settings.widgets;
+  if (Array.isArray(settings.widgets)) return settings.widgets; // liste vide choisie volontairement
+  return defaultWidgets();
 }
 
 export function detectDeviceMode(pref, env = {}) {

@@ -36,6 +36,15 @@ import * as snakeApp from '../apps/snake.js';
 import * as hangmanApp from '../apps/hangman.js';
 import * as storeApp from '../apps/store.js';
 import * as devstudioApp from '../apps/devstudio.js';
+// v1.22.0
+import * as paintApp from '../apps/paint.js';
+import * as photoboothApp from '../apps/photobooth.js';
+import * as screenshotApp from '../apps/screenshot.js';
+import * as barcodeApp from '../apps/barcode.js';
+import * as activiteApp from '../apps/activite.js';
+import * as succesApp from '../apps/succes.js';
+import * as aideApp from '../apps/aide.js';
+import { reportGame } from '../core/gamekit.js'; // v1.22.0 : succès des jeux
 
 const LOADERS = {
   files: filesApp.mount,
@@ -71,7 +80,15 @@ const LOADERS = {
   snake: snakeApp.mount,
   hangman: hangmanApp.mount,
   store: storeApp.mount,
-  devstudio: devstudioApp.mount
+  devstudio: devstudioApp.mount,
+  // v1.22.0
+  paint: paintApp.mount,
+  photobooth: photoboothApp.mount,
+  screenshot: screenshotApp.mount,
+  barcode: barcodeApp.mount,
+  activite: activiteApp.mount,
+  succes: succesApp.mount,
+  aide: aideApp.mount
 };
 
 // Charge à la demande les apps du Store (non préinstallées) et les apps
@@ -207,6 +224,11 @@ export function mountWindows(ctx, container, hooks = {}) {
         try {
           const cleanup = loader(body, winCtx, ctx.appOpts?.[win.appId] || {}) || null;
           mounts.set(win.id, { cleanup, appId: win.appId });
+          // v1.22.0 : une app de la catégorie Jeux lancée = une partie jouée (succès)
+          const def = lookupApp(ctx.vfs, win.appId);
+          if (def && def.category === 'Jeux') {
+            try { reportGame(ctx, win.appId); } catch { /* noop */ }
+          }
         } catch (err) {
           els.delete(win.id);
           try { wm.closeWindow(ctx.wm, win.id); } catch { /* fenêtre déjà fermée */ }

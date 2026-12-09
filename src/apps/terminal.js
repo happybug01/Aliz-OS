@@ -3,6 +3,7 @@ import { list } from '../core/vfs.js';
 import { countNodes, treeSize } from '../core/vfs.js';
 import { formatBytes } from '../core/settings.js';
 import { VfsError } from '../core/vfs.js';
+import { downloadBytes } from '../ui/saveui.js'; // v1.22.0 : commande zip
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -36,7 +37,9 @@ export function mount(body, winCtx) {
     },
     stats: () => countNodes(winCtx.vfs),
     vfsSize: () => treeSize(winCtx.vfs),
-    formatBytes
+    formatBytes,
+    // v1.22.0 : la commande `zip` télécharge le .zip
+    downloadZip: (name, bytes) => downloadBytes(name, bytes, 'application/zip')
   };
 
   function print(text, cls = '') {

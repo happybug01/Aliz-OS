@@ -25,6 +25,12 @@ import { addRecent } from './core/recent.js';
 import { matches, SHORTCUTS } from './core/shortcuts.js';
 import { verifyPin } from './core/pin.js';
 import { writeFile, mkdir, joinPath, exists } from './core/vfs.js';
+// v1.22.0
+import { isAppLocked, checkAppLockPin } from './core/applock.js';
+import { findShortcutForEvent } from './core/appshortcuts.js';
+import { createUsage, sanitizeUsage, recordOpen, tick } from './core/usage.js';
+import { sanitizeAlarms, dueAlarms, markFired, fmtAlarm } from './core/alarms.js';
+import { beepSeq } from './core/gamekit.js';
 
 const TASKBAR_H = () => (document.body.classList.contains('mobile') ? 64 : 52);
 
@@ -377,6 +383,8 @@ async function start() {
   startmenu = mountStartMenu(ctx, app);
   spotlight = mountSpotlight(ctx, app);
   windows = mountWindows(ctx, app, { onChange: () => taskbar.updateWindows() });
+  // v1.22.0 : handle de débogage/e2e (console : __aliz.openApp('clock'))
+  window.__aliz = ctx;
 
   // appelé par le Store après install/désinstall
   ctx.refreshApps = () => {
@@ -395,6 +403,27 @@ async function start() {
       toasts.notify(`« ${def ? def.name : appId} » n'est pas installée — ouvrez le Store 🛍️`, 'info', 6000);
       return null;
     }
+    // v1.22.0 — verrouillage d'app par PIN (app lock)
+    if (isAppLocked(ctx.settings, appId)) {
+      if (!(ctx.settings.pinEnabled && ctx.settings.pinHash && ctx.settings.pinSalt)) {
+        toasts.notify('🔐 App verrouillée, mais aucun code PIN n’est défini (Paramètres → Sécurité).', 'error', 7000);
+        return null;
+      }
+      const def = catalog.find((a) => a.id === appId);
+      const pin = window.prompt(`🔐 « ${def ? def.name : appId} » est verrouillée.\nCode PIN :`);
+      if (pin === null) return null;
+      const res = checkAppLockPin(ctx.settings, pin);
+      if (!res.ok) {
+        toasts.notify(res.reason === 'WRONG_PIN' ? 'Code incorrect ❌' : 'Code invalide ❌', 'error');
+        return null;
+      }
+    }
+    // v1.22.0 — statistiques d'utilisation
+    try {
+      ctx.settings.usage = sanitizeUsage(ctx.settings.usage || createUsage());
+      recordOpen(ctx.settings.usage, appId);
+      ctx.changed();
+    } catch { /* noop */ }
     return windows.open(appId, opts);
   };
   ctx.focusOrRestore = (id) => windows.focusOrRestore(id);
@@ -407,6 +436,30 @@ async function start() {
   };
   ctx.toggleStartMenu = () => startmenu.toggle();
   ctx.toggleSpotlight = () => spotlight.toggle();
+
+  // v1.22.0 — suivi d'activité (30 s crédités à l'app de la fenêtre active) + alarmes
+  setInterval(() => {
+    try {
+      const u = (ctx.settings.usage = sanitizeUsage(ctx.settings.usage || createUsage()));
+      const active = ctx.wm.activeId != null ? listWindows(ctx.wm).find((w) => w.id === ctx.wm.activeId) : null;
+      if (active && active.appId) { tick(u, active.appId, 30); ctx.changed(); }
+    } catch { /* noop */ }
+  }, 30000);
+  setInterval(() => {
+    try {
+      const alarms = sanitizeAlarms(ctx.settings.alarms || []);
+      const due = dueAlarms(alarms, new Date());
+      if (due.length) {
+        for (const a of due) {
+          markFired(a, new Date());
+          ctx.notify(`⏰ Alarme ${fmtAlarm(a)}${a.label ? ` — ${a.label}` : ''}`, 'info', 9000);
+          try { beepSeq([[880, 110], [1046, 110], [1318, 220]]); } catch { /* noop */ }
+        }
+        ctx.settings.alarms = alarms;
+        ctx.changed();
+      }
+    } catch { /* noop */ }
+  }, 20000);
 
   // v1.20.0 : rejouer la visite guidée depuis « À propos »
   ctx.replayTour = () => runTour(app, ctx, { replay: true });
@@ -488,6 +541,14 @@ async function start() {
         ctx.exportSaveNow();
       }
       break;
+    }
+    // v1.22.0 — raccourcis personnalisés vers des applications (Paramètres)
+    if (!ev.defaultPrevented) {
+      const hit = findShortcutForEvent(ctx.settings.appShortcuts || {}, ev);
+      if (hit) {
+        ev.preventDefault();
+        ctx.openApp(hit.appId);
+      }
     }
   });
 

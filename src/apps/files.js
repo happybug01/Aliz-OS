@@ -2,8 +2,13 @@ import { list, readFile, writeFile, mkdir, remove, rename, exists, stat, treeSiz
 import { VfsError, joinPath } from '../core/vfs.js';
 import { moveToTrash, purgeTrash, TRASH_DIR } from '../core/trash.js';
 import { formatBytes } from '../core/settings.js';
-import { downloadTextFile, readFileAsText } from '../ui/saveui.js';
+
 import { filterEntries, sortEntries } from '../core/filequery.js';
+// v1.22.0
+import { zipDir, unzipIntoVfs, zipNameFor } from '../core/zipfs.js';
+import { grepVfs } from '../core/grep.js';
+import { describeFile, formatSize } from '../core/preview.js';
+import { downloadTextFile, readFileAsText, downloadBytes } from '../ui/saveui.js';
 
 const PLACES = [
   { path: '/Bureau', icon: '🖥️', label: 'Bureau' },
@@ -32,6 +37,10 @@ export function mount(body, winCtx) {
         <button class="fe-btn fe-delete" title="Supprimer la sélection" disabled>🗑️</button>
         <button class="fe-btn fe-download" title="Télécharger le fichier sélectionné" disabled>⬇️</button>
         <button class="fe-btn fe-upload" title="Importer un fichier de cette machine">⬆️ Importer</button>
+        <button class="fe-btn fe-unzip" title="Importer un .zip dans ce dossier">🗜️ ZIP</button>
+        <button class="fe-btn fe-zip" title="Exporter ce dossier en .zip (téléchargé)">📦 .zip</button>
+        <button class="fe-btn fe-grep" title="Rechercher dans le contenu des fichiers">🔎 contenu</button>
+        <button class="fe-btn fe-preview" title="Aperçu rapide de la sélection">👁 Aperçu</button>
         <button class="fe-btn fe-view" title="Changer de vue">▦</button>
         <select class="fe-sort" title="Trier par">
           <option value="name">Nom</option>
@@ -43,7 +52,10 @@ export function mount(body, winCtx) {
         <button class="fe-btn fe-hidden" title="Afficher/masquer les fichiers cachés">👁</button>
         <input class="fe-filter" type="search" placeholder="Filtrer…" aria-label="Filtrer les fichiers" />
       </div>
-      <div class="fe-content" tabindex="0"></div>
+      <div class="fe-mainrow">
+        <div class="fe-content" tabindex="0"></div>
+        <aside class="fe-preview" hidden></aside>
+      </div>
       <div class="fe-statusbar"><span class="fe-count"></span><span class="fe-size"></span></div>
     </div>
   `;
@@ -233,7 +245,136 @@ export function mount(body, winCtx) {
       isFile = false;
     }
     btnDownload.disabled = !isFile;
+    app.querySelector('.fe-preview').classList.toggle('active', previewOn);
+    if (previewOn) renderPreview();
   }
+
+  // ---- v1.22.0 : aperçu rapide (Quick Look) ----
+  let previewOn = false;
+  const previewEl = app.querySelector('.fe-preview');
+  function renderPreview() {
+    if (!previewOn) { previewEl.hidden = true; return; }
+    previewEl.hidden = false;
+    if (!selected) {
+      previewEl.innerHTML = '<div class="fe-preview-empty fx-empty">Sélectionnez un fichier pour l’aperçu.</div>';
+      return;
+    }
+    const p = joinPath(cwd, selected);
+    let st = null;
+    try { st = stat(winCtx.vfs, p); } catch { /* noop */ }
+    if (!st || st.type !== 'file') {
+      previewEl.innerHTML = `<div class="fx-empty">${selected} est un dossier.</div>`;
+      return;
+    }
+    let content = '';
+    try { content = readFile(winCtx.vfs, p); } catch { /* noop */ }
+    const d = describeFile(p, content, st);
+    const rows = [
+      ['Nom', d.name], ['Type', d.kind], ['Taille', formatSize(d.size)],
+      ['Modifié', d.modifiedAt ? new Date(d.modifiedAt).toLocaleString('fr-FR') : '—']
+    ];
+    if (d.kind === 'text' || d.kind === 'save') rows.push(['Lignes', String(d.lines)], ['Mots', String(d.words)]);
+    let html = `<h4>👁 ${d.name}</h4><table class="fe-preview-meta">` +
+      rows.map(([k, v]) => `<tr><td>${k}</td><td></td></tr>`).join('') + '</table>';
+    previewEl.innerHTML = html;
+    previewEl.querySelectorAll('td:last-child').forEach((td, i) => { td.textContent = rows[i][1]; });
+    if ((d.kind === 'text' || d.kind === 'save') && d.preview != null) {
+      const pre = document.createElement('pre');
+      pre.className = 'fe-preview-text';
+      pre.textContent = d.preview + (d.chars > 1200 ? '\n…' : '');
+      previewEl.appendChild(pre);
+    } else if (d.kind === 'image' && d.preview) {
+      const img = document.createElement('img');
+      img.className = 'fe-preview-img';
+      img.src = content.startsWith('data:image/') ? content : d.preview;
+      img.alt = d.name;
+      previewEl.appendChild(img);
+    } else {
+      const note = document.createElement('div');
+      note.className = 'fx-muted';
+      note.textContent = 'Aperçu non disponible pour ce type de fichier.';
+      previewEl.appendChild(note);
+    }
+  }
+
+  app.querySelector('.fe-preview').addEventListener('click', () => {
+    previewOn = !previewOn;
+    updateButtons();
+  });
+
+  // ---- v1.22.0 : exporter le dossier courant en .zip ----
+  app.querySelector('.fe-zip').addEventListener('click', () => {
+    try {
+      const bytes = zipDir(winCtx.vfs, cwd);
+      const name = zipNameFor(cwd);
+      downloadBytes(name, bytes, 'application/zip');
+      winCtx.notify(`Dossier exporté : ${name} 📦 (${formatBytes(bytes.length)})`, 'save');
+    } catch (err) {
+      winCtx.notify(`Export ZIP impossible : ${err.message}`, 'error');
+    }
+  });
+
+  // ---- v1.22.0 : importer un .zip dans le dossier courant ----
+  app.querySelector('.fe-unzip').addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.zip,.apk,.jar';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const written = await unzipIntoVfs(winCtx.vfs, buf, cwd);
+        winCtx.changed();
+        winCtx.notify(`🗜️ ${file.name} décompressé : ${written.length} fichier(s) dans ${cwd}`, 'success');
+        refresh();
+      } catch (err) {
+        winCtx.notify(`ZIP illisible : ${err.message}`, 'error');
+      }
+    };
+    input.click();
+  });
+
+  // ---- v1.22.0 : recherche dans le contenu (grep) ----
+  app.querySelector('.fe-grep').addEventListener('click', () => {
+    const q = window.prompt(`Rechercher dans le contenu des fichiers de ${cwd} (et sous-dossiers) :`);
+    if (!q || !q.trim()) return;
+    try {
+      const results = grepVfs(winCtx.vfs, q.trim(), { dir: cwd, caseSensitive: false });
+      const total = results.reduce((s, r) => s + r.matches.length, 0);
+      previewOn = true;
+      previewEl.hidden = false;
+      app.querySelector('.fe-preview').classList.add('active');
+      if (!results.length) {
+        previewEl.innerHTML = `<h4>🔎 « ${q.trim()} »</h4><div class="fx-empty">Aucun résultat dans ${cwd}.</div>`;
+        winCtx.notify(`🔎 « ${q.trim()} » : aucun résultat`, 'info');
+        return;
+      }
+      previewEl.innerHTML = `<h4>🔎 « ${q.trim()} » — ${total} occurrence(s) dans ${results.length} fichier(s)</h4>`;
+      const listEl = document.createElement('div');
+      listEl.className = 'fe-grep-results';
+      for (const r of results) {
+        const block = document.createElement('div');
+        block.className = 'fe-grep-file';
+        const head = document.createElement('button');
+        head.className = 'fe-grep-path';
+        head.textContent = `${r.path} (${r.matches.length})`;
+        head.addEventListener('click', () => winCtx.openFile(r.path));
+        block.appendChild(head);
+        for (const m of r.matches.slice(0, 5)) {
+          const line = document.createElement('div');
+          line.className = 'fe-grep-line';
+          line.textContent = `${m.lineNo}: ${m.line}`;
+          block.appendChild(line);
+        }
+        listEl.appendChild(block);
+      }
+      previewEl.appendChild(listEl);
+      winCtx.notify(`🔎 « ${q.trim()} » : ${total} occurrence(s) dans ${results.length} fichier(s)`, 'success');
+    } catch (err) {
+      winCtx.notify(`Recherche impossible : ${err.message}`, 'error');
+    }
+  });
 
   function activate(entry) {
     const target = joinPath(cwd, entry.name);

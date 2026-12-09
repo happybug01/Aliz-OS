@@ -4,7 +4,7 @@
 
 > **Ce n'est pas une maquette d'interface.** Aliz-OS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
-Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
+Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.22.0** — 79 apps (35 jeux), 227 tests.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
@@ -86,6 +86,30 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 23. Démineur complet (3 niveaux)
 24. Deux versions d'interface : **PC clavier/souris** et **mobile tactile** (auto-détection + réglage + `?device=`)
 
+## 🆕 v1.22.0 — 15 nouvelles fonctions
+
+1. 🧩 **Widgets de bureau** déplaçables (horloge, météo, citation, batterie) — menu contextuel du bureau
+2. 🖱️ **Icônes de bureau déplaçables** (drag & drop, positions persistées)
+3. 📝 **Post-it** éditables et colorés sur le bureau
+4. 🔐 **Verrouillage d’apps par PIN** (Paramètres → Sécurité)
+5. 🗜️ **ZIP** : exporter un dossier en `.zip`, importer un `.zip` (Explorateur + `zip` dans le terminal)
+6. 🔎 **Recherche dans le contenu des fichiers** (grep VFS : Explorateur + `grep` dans le terminal)
+7. 👁️ **Aperçu rapide** (Quick Look) de la sélection dans l’Explorateur
+8. ⌨️ **Raccourcis clavier personnalisés** vers n’importe quelle app (Paramètres → Système)
+9. 📊 **Activité** : statistiques d’utilisation (ouvertures, temps, graphique 7 jours)
+10. ⏰ **Alarmes multiples** (Horloge → Alarmes) avec notification + son
+11. 🎨 **Paint** (dessin → PNG)
+12. 📸 **Photomaton** (webcam → `/Photos`)
+13. 🖻️ **Capture d’écran** (PNG)
+14. 🔳 **Générateur de codes-barres CODE39** (SVG/PNG)
+15. 🏆 **Succès (achievements)** des 35 jeux, avec app dédiée
+
++ 📚 **Aide embarquée** (cette doc, rendue dans l’OS) + handle de debug `window.__aliz`.
+
+## 📚 Documentation
+
+Tout est documenté dans [`docs/`](docs/) : [FEATURES.md](docs/FEATURES.md) (toutes les fonctions, lu aussi par l’app Aide de l’OS), [ARCHITECTURE.md](docs/ARCHITECTURE.md), [ACCOUNTS.md](docs/ACCOUNTS.md) (comptes, Gist, chiffrement, pairage), [STUDIO_DEV.md](docs/STUDIO_DEV.md) (publier des apps/jeux), [SECURITY.md](docs/SECURITY.md), [DOMAIN.md](docs/DOMAIN.md) (domaine perso), [TESTING.md](docs/TESTING.md).
+
 ## 💾 Sauvegarde / restauration
 
 - Menu Démarrer → 💾 (ou barre des tâches) télécharge `alizeos-sauvegarde-YYYYMMDD-HHMMSS.alizeos.json` : **fichiers + corbeille + favoris + récents + tous les réglages** (y compris le hash du code de verrouillage).
@@ -95,7 +119,7 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs.
 ## 🧪 Tests
 
 ```bash
-npm test    # node --test, zéro dépendance — 120+ tests
+npm test    # node --test, zéro dépendance — 227 tests
 ```
 
 Cœurs purs testés sous Node : VFS, corbeille, sauvegarde (checksum, versions), fenêtres (bureaux, snap), calculatrice, démineur (graine déterministe), horloge, navigateur (URL/historique/favoris), presse-papiers, recherche, raccourcis, PIN, markdown (anti-XSS), fuseaux, récents, requêtes fichiers, réglages + fumée (tous les modules importés sans DOM) + intégration « machine A → export → machine B ».
