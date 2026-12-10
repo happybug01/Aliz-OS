@@ -43,4 +43,4 @@ docs/                 cette documentation (servie aussi à l’app 📚 Aide de 
 ## Déploiement
 
 `.github/workflows/pages.yml` (Actions custom) : push sur `main` → upload `path: .` → deploy Pages.
-Le site fonctionne à la racine d’un domaine perso (fichier `CNAME`, ex. `alizos.jo3.org`) **et** en sous-dossier (`happybug01.github.io/Aliz-OS/`) grâce aux chemins relatifs.
+Le site fonctionne à la racine d’un domaine perso (fichier `CNAME`, ex. `alizos.linkpc.net`) **et** en sous-dossier (`happybug01.github.io/Aliz-OS/`) grâce aux chemins relatifs.
