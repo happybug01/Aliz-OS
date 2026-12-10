@@ -9,7 +9,7 @@ src/core/             logique PURE, aucun DOM → testée sous Node (node --test
 src/ui/               couche DOM : boot/lock, bureau, barre des tâches, menu, fenêtres, toasts, spotlight…
 src/apps/             une app = un module qui exporte mount(body, winCtx) → fonction de nettoyage
 scripts/              bust.mjs (cache-bust), serve.mjs (serveur local), tests…
-tests/                node --test tests/*.mjs (227 tests)
+tests/                node --test tests/*.mjs (243 tests)
 docs/                 cette documentation (servie aussi à l’app 📚 Aide de l’OS)
 ```
 
@@ -27,6 +27,7 @@ docs/                 cette documentation (servie aussi à l’app 📚 Aide de 
 | `gamekit.js` / `snake.js` / … | moteur de jeux + logique pure des 35 jeux + records + **succès** (v1.22.0) |
 | `deskitems.js` / `applock.js` / `appshortcuts.js` / `zipfs.js` / `grep.js` / `preview.js` / `usage.js` / `alarms.js` / `paint.js` / `code39.js` / `achievements.js` | **v1.22.0** : widgets/post-it/icônes, verrouillage d’apps, raccourcis perso, ZIP, grep, aperçu, activité, alarmes, paint, CODE39, succès |
 | `apk.js` / `binfmt.js` / `samples.js` | analyse APK (ZIP + AXML), analyse PE/DMG/MSI, échantillons de test |
+| `sql.js` / `videoedit.js` / `automations.js` | **v1.23.0** : moteur SQL embarqué (CREATE/INSERT/SELECT JOIN/WHERE/ORDER BY/LIMIT/UPDATE/DELETE/SHOW), modèle de timeline vidéo multi-pistes (move/trim/split/fades/texte), moteur de règles quand→alors + journal |
 | `terminal.js`, `calculator.js`, `clock.js`, `markdown.js`, `browser.js`, `trash.js`, `clipboard.js`, `search.js`, `shortcuts.js`, `recent.js`, `filequery.js`, `datastore.js`, `onboarding.js`, … | le reste du noyau |
 
 ## Conventions importantes
@@ -34,7 +35,7 @@ docs/                 cette documentation (servie aussi à l’app 📚 Aide de 
 - **Apps préinstallées** : entrée dans `APPS` (`src/core/apps.js`) + `src/apps/<id>.js` exportant `mount(body, winCtx)` qui retourne une fonction de nettoyage. Loader statique dans `src/ui/windows.js` (`LOADERS`).
 - **Apps publiées (Studio Dev)** : id `user-*`, stockées dans `/.donnees/published.json`, exécutées via `URL.createObjectURL(new Blob([code]))` + `import()` dynamique → **le code publié doit être autonome (pas d’import relatif)**.
 - **VFS = chaînes uniquement** ; données JSON dans `/.donnees/<nom>.json` (`datastore.js` : `loadJson`/`saveJson`).
-- `winCtx` = `{ ...ctx, win, setTitle, close }` : `vfs`, `settings`, `notify(msg, type, timeout)`, `changed()` (autosave debounced 400 ms), `openApp`, `openFile`, `setSetting`…
+- `winCtx` = `{ ...ctx, win, setTitle, close }` : `vfs`, `settings`, `notify(msg, type, timeout)`, `changed()` (autosave debounced 400 ms), `openApp`, `openFile`, `setSetting`, **`emit(eventType, payload)`** (v1.23.0 : émet un événement vers les Automatisations — `app-opened`, `file-created`, `startup`, `alarm`, `daily`…) ; `ctx.runCommandLine` exécute une commande terminal en arrière-plan (action `run-cmd`)…
 - **Cache-bust obligatoire** : `node scripts/bust.mjs` après toute modif (sinon CDN ~10 min) ; incrémenter `version` dans `package.json` + `OS_VERSION` dans `src/core/seed.js`.
 - Après un deploy, les utilisateurs doivent faire **Ctrl+F5**.
 - Handle de débogage : `window.__aliz` (ex. `__aliz.openApp('clock')` dans la console).

@@ -4,7 +4,7 @@
 
 > **Ce n'est pas une maquette d'interface.** Aliz-OS est un **vrai système d'exploitation exécuté par votre navigateur** : noyau de gestion de fenêtres, système de fichiers virtuel persistant, registre d'applications, verrouillage par code, bureaux virtuels — le tout sauvegardé dans **un seul fichier portable** que vous restaurez sur n'importe quelle machine.
 
-Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.22.0** — 79 apps (35 jeux), 227 tests.
+Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.23.0** — 82 apps (35 jeux), 243 tests.
 
 ## 🌐 Le site en ligne (GitHub Pages)
 
@@ -57,6 +57,9 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.22.0** �
 | 🎵 Lecteur audio | Playlist des fichiers audio du VFS, import, progression, volume |
 | 🖼️ Visionneuse | Grille des images du VFS, plein écran, zoom, ← → |
 | 🔢 2048 / 🐍 Snake / 🎯 Pendu | Trois jeux jouables clavier + tactile (swipe) |
+| 🎬 **Studio Vidéo** | **Monteur vidéo** : timeline **multi-pistes** (vidéo/audio/textes), clips déplaçables (drag), **découpe au double-clic**, trim, fondus, **superpositions de texte** (couleur/taille/position), aperçu en direct, **export WebM** (MediaRecorder) |
+| 🗄️ **Aliz-DB** | **Base de données SQL embarquée** : console SQL (CREATE/INSERT/SELECT avec JOIN/WHERE/GROUP BY/ORDER BY/LIMIT/UPDATE/DELETE/SHOW), exemples prêts à l'emploi, tables persistées dans la sauvegarde — aussi dans le terminal avec la commande `sql` |
+| ⚡ **Automatisations** | **Moteur de règles « quand → alors »** : 8 déclencheurs (démarrage, app ouverte, fichier créé/modifié/supprimé, alarme, heure fixe/journalier, manuel) → 8 actions (notification, ouvrir une app, commande terminal, déplacer/copier un fichier, sauvegarder, verrouiller, son) + **journal** des exécutions |
 
 ## ✨ 20+ fonctions système
 
@@ -106,6 +109,12 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.22.0** �
 
 + 📚 **Aide embarquée** (cette doc, rendue dans l’OS) + handle de debug `window.__aliz`.
 
+## 🚀 v1.23.0 — 3 grosses nouveautés
+
+1. 🎬 **Studio Vidéo** — un vrai monteur vidéo dans l'OS : 3 pistes (vidéo / audio / textes), importer des médias du VFS, **glisser les clips** sur la timeline, **double-clic = découper**, ajuster début/durée/volume, **fondus** entrée/sortie, **textes superposés** personnalisables, lecture avec timecode, et **export WebM** jouable partout. Le projet est sauvegardé dans `.alizeos.json`.
+2. 🗄️ **Aliz-DB** — un **moteur SQL embarqué** : écrivez du vrai SQL (`SELECT … FROM … JOIN … WHERE … ORDER BY … LIMIT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`, `SHOW TABLES`…) dans l'app **Aliz-DB** (exemples inclus, tables de démo `films`/`realisateurs`) ou directement dans le **terminal** avec `sql "…"`. Les tables vivent dans le VFS et suivent votre sauvegarde.
+3. ⚡ **Automatisations** — des **règles « quand → alors »** qui rendent l'OS vivant : *quand* je démarre l'OS / ouvre une app / un fichier est créé, modifié ou supprimé / une alarme sonne / à 08:00 tous les jours → *alors* notifier, ouvrir une app, lancer une commande du terminal, déplacer/copier un fichier, sauvegarder, verrouiller l'écran ou jouer un son. Chaque exécution est consignée dans le **journal** (bouton 🧪 « Tester » pour essayer une règle immédiatement).
+
 ## 📚 Documentation
 
 Tout est documenté dans [`docs/`](docs/) : [FEATURES.md](docs/FEATURES.md) (toutes les fonctions, lu aussi par l’app Aide de l’OS), [ARCHITECTURE.md](docs/ARCHITECTURE.md), [ACCOUNTS.md](docs/ACCOUNTS.md) (comptes, Gist, chiffrement, pairage), [STUDIO_DEV.md](docs/STUDIO_DEV.md) (publier des apps/jeux), [SECURITY.md](docs/SECURITY.md), [DOMAIN.md](docs/DOMAIN.md) (domaine perso), [TESTING.md](docs/TESTING.md).
@@ -119,7 +128,7 @@ Tout est documenté dans [`docs/`](docs/) : [FEATURES.md](docs/FEATURES.md) (tou
 ## 🧪 Tests
 
 ```bash
-npm test    # node --test, zéro dépendance — 227 tests
+npm test    # node --test, zéro dépendance — 243 tests
 ```
 
 Cœurs purs testés sous Node : VFS, corbeille, sauvegarde (checksum, versions), fenêtres (bureaux, snap), calculatrice, démineur (graine déterministe), horloge, navigateur (URL/historique/favoris), presse-papiers, recherche, raccourcis, PIN, markdown (anti-XSS), fuseaux, récents, requêtes fichiers, réglages + fumée (tous les modules importés sans DOM) + intégration « machine A → export → machine B ».
@@ -135,10 +144,10 @@ npm start    # http://127.0.0.1:8080  (?demo ouvre 3 apps ; ?device=mobile force
 ```
 index.html            entrée (chemins relatifs → compatible sous-dossier Pages)
 styles/               thèmes, bureau, fenêtres, apps, version mobile (CSS pur)
-src/core/             logique PURE (aucun DOM) → testée sous Node (18 modules)
+src/core/             logique PURE (aucun DOM) → testée sous Node (71 modules)
 src/ui/               DOM : boot/lock, bureau, barre des tâches, menu, fenêtres, toasts,
                       spotlight, menu contextuel, sauvegarde
-src/apps/             32 applications
+src/apps/             82 applications
 src/main.js           amorçage : détection PC/mobile, raccourcis globaux, câblage
 scripts/serve.mjs     serveur statique 127.0.0.1 uniquement
 .github/workflows/    déploiement auto GitHub Pages

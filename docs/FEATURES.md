@@ -1,7 +1,7 @@
 # ✨ Aliz-OS — Toutes les fonctionnalités
 
 > Document aussi lu par l’app **📚 Aide** intégrée à l’OS (servi depuis `docs/FEATURES.md`).
-> Version actuelle : **v1.22.0** — 79 applications (dont 35 jeux).
+> Version actuelle : **v1.23.0** — 82 applications (dont 35 jeux).
 
 ## 🖥️ Le système (noyau)
 
@@ -40,9 +40,15 @@
 
 + **📚 Aide embarquée** — l’app Aide affiche ce document (rendu Markdown sécurisé) + tous les raccourcis clavier.
 
+## 🚀 v1.23.0 — 3 grosses nouveautés
+
+1. **🎬 Studio Vidéo** — monteur vidéo multi-pistes : 3 pistes (vidéo / audio / textes), import de médias du VFS, clips **déplaçables au drag**, **double-clic = découpe**, trim (début/durée/point d'entrée), volume, **fondus** entrée/sortie (`fadeAlpha`), **textes superposés** (contenu, couleur, taille, position), aperçu canvas en lecture avec timecode `MM:SS.FF`, zoom de timeline, et **export WebM** via `canvas.captureStream()` + `MediaRecorder` (mix audio WebAudio). Projet persisté dans `/.donnees/videostudio.json` (donc dans `.alizeos.json`).
+2. **🗄️ Aliz-DB** — **moteur SQL embarqué** (`src/core/sql.js`) : `CREATE TABLE`, `INSERT`, `SELECT` avec `JOIN`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, agrégats (`COUNT/SUM/AVG/MIN/MAX`), `UPDATE`, `DELETE`, `DROP`, `SHOW TABLES`, expressions arithmétiques/comparaisons/`AND OR NOT`/`IN`/`LIKE`. Console dans l'app **Aliz-DB** (Ctrl+Entrée, exemples, tables de démo `films`/`realisateurs`, résultats en table ASCII) **et** commande `sql "…"` dans le terminal. Persistance dans `/.donnees/aldb.json`.
+3. **⚡ Automatisations** — règles **« quand → alors »** (`src/core/automations.js`) : 8 déclencheurs (`startup`, `app-opened`, `file-created`, `file-modified`, `file-deleted`, `alarm`, `daily`, `manual`) et 8 actions (`notify`, `open-app`, `run-cmd`, `move-file`, `copy-file`, `save`, `lock`, `sound`). L'app **Automatisations** permet de créer/éditer/tester (🧪) les règles ; chaque exécution est écrite dans le **journal** (`/.donnees/automations-log.json`). Les événements sont émis par le noyau via `ctx.emit(...)` (ouverture d'app, démarrage, alarmes, fichiers créés/modifiés/supprimés dans l'Explorateur et le terminal `echo >`, `mkdir`, `rm`, `restore`).
+
 ## 🧰 Applications intégrées (sélection)
 
-Explorateur, Bloc-notes (recherche, compteur, aperçu Markdown), Terminal (autocomplétion, historique), Calculatrice (parseur sans `eval`, historique), Horloge (chrono, minuteur, monde, **alarmes**), Galerie (fonds d’écran), Navigateur (onglets, historique, favoris, YouTube dans l’OS, mode lecture), Moniteur, Paramètres, À propos, **Store**, Corbeille, Tâches, Calendrier, Contacts, Pomodoro, Éditeur MD, Tableur (`=SUM`…), Convertisseur d’unités, Devises (taux en direct), Outils dev (Base64, SHA-256, JSON, diff…), Générateur de mdp, **Coffre-fort AES-256-GCM**, Météo, Actualités RSS, Horloge mondiale, Traducteur, Lecteur audio, Visionneuse, **Paint**, **Photomaton**, **Capture d’écran**, **Code-barres**, **Activité**, **Succès**, **Aide**…
+Explorateur, Bloc-notes (recherche, compteur, aperçu Markdown), Terminal (autocomplétion, historique), Calculatrice (parseur sans `eval`, historique), Horloge (chrono, minuteur, monde, **alarmes**), Galerie (fonds d’écran), Navigateur (onglets, historique, favoris, YouTube dans l’OS, mode lecture), Moniteur, Paramètres, À propos, **Store**, Corbeille, Tâches, Calendrier, Contacts, Pomodoro, Éditeur MD, Tableur (`=SUM`…), Convertisseur d’unités, Devises (taux en direct), Outils dev (Base64, SHA-256, JSON, diff…), Générateur de mdp, **Coffre-fort AES-256-GCM**, Météo, Actualités RSS, Horloge mondiale, Traducteur, Lecteur audio, Visionneuse, **Paint**, **Studio Vidéo**, **Aliz-DB**, **Automatisations**, **Photomaton**, **Capture d’écran**, **Code-barres**, **Activité**, **Succès**, **Aide**…
 
 ## 🎮 Jeux (35)
 

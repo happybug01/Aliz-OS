@@ -25,7 +25,8 @@ html = html.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
 html = html.replace(/<script type="module">\s*var V =[\s\S]*?<\/script>\s*/, '');
 
 html = html.replace(
-  /<link rel="stylesheet" href="(\.\/styles\/[^"]+)" \/>/g,
+  // on capture le chemin SANS query existante (?v=...) pour ne pas accumuler les versions
+  /<link rel="stylesheet" href="(\.\/styles\/[^"?]+)(?:\?[^"]*)?" \/>/g,
   (m, href) => `<link rel="stylesheet" href="${href}?v=${V}" />`
 );
 
