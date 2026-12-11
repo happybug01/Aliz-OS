@@ -13,7 +13,9 @@ import {
 } from '../core/compat.js';
 
 const RUFFLE_CDN = RUNNERS.ruffle.cdn;
-const JSDOS_CDN = RUNNERS.jsdos.cdn;
+// js-dos v7 charge wdosbox.js/wasm RELATIVEMENT à l'URL de la page : on sert donc
+// js-dos depuis vendor/ (même origine) et wdosbox.* depuis la racine du site.
+const JSDOS_CDN = RUNNERS.jsdos.vendor || RUNNERS.jsdos.cdn;
 
 function ruffleDoc(gameUrl) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>

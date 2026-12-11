@@ -583,3 +583,11 @@ test('v1.24.0 : couche de compatibilité 🧩 câblée (app compat + module core
   for (const cls of ['.cp-card', '.cp-stage', '.cp-frame', '.cp-analysis']) assert.ok(css.includes(cls), `classe ${cls}`);
   assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.24.0');
 });
+
+test('v1.24.0 : assets js-dos servis par le site (vendor + racine pour wdosbox)', async () => {
+  const { existsSync } = await import('node:fs');
+  assert.ok(existsSync(join(ROOT, 'vendor/jsdos/js-dos.js')), 'vendor/jsdos/js-dos.js présent');
+  assert.ok(existsSync(join(ROOT, 'wdosbox.js')) && existsSync(join(ROOT, 'wdosbox.wasm')), 'wdosbox.js/.wasm à la racine du site (js-dos v7 les cherche à la racine de la page)');
+  const src = await readFile(join(ROOT, 'src/apps/compat.js'), 'utf8');
+  assert.ok(src.includes("RUNNERS.jsdos.vendor"), 'runner js-dos chargé depuis vendor/');
+});

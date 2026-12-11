@@ -85,14 +85,15 @@ test('latin1 round-trip binaire (stockage VFS en chaîne)', () => {
   assert.deepEqual(latin1ToBytes(JSON.parse(JSON.stringify(bytesToLatin1(b)))), b);
 });
 
-test('buildDosBundle : fichiers + game.jsdos + jsdos.conf', () => {
+test('buildDosBundle : fichiers + métadonnées .jsdos v7 (+ legacy v6)', () => {
   const entries = buildDosBundle([{ name: 'DOOM.EXE', data: u8(0x4d, 0x5a) }, { name: 'DOOM1.WAD', data: str('IWADxxxx') }], 'doom.exe');
-  assert.equal(entries.length, 4);
+  assert.equal(entries.length, 6);
   const zip = buildZipStored(entries);
   const parsed = parseZip(zip);
   const names = parsed.map((e) => e.name);
   assert.ok(names.includes('DOOM.EXE') && names.includes('DOOM1.WAD'));
-  assert.ok(names.includes('game.jsdos') && names.includes('jsdos.conf'));
+  assert.ok(names.includes('.jsdos/jsdos.json') && names.includes('.jsdos/dosbox.conf'), 'format v7');
+  assert.ok(names.includes('game.jsdos') && names.includes('jsdos.conf'), 'legacy v6');
   assert.match(jsdosMeta('doom.exe'), /"main": "DOOM\.EXE"/);
   const conf = jsdosConf('doom.exe');
   assert.match(conf, /\[autoexec\]/);

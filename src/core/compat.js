@@ -27,7 +27,7 @@ export function latin1ToBytes(str) {
 // ---------- runners (émulateurs WASM chargés à la demande depuis un CDN) ----------
 export const RUNNERS = {
   ruffle: { id: 'ruffle', label: 'Ruffle — émulateur Adobe Flash (WASM)', cdn: 'https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.8.0/ruffle.js', kind: 'emulate' },
-  jsdos: { id: 'jsdos', label: 'js-dos — DOSBox en WASM', cdn: 'https://cdn.jsdelivr.net/npm/js-dos@7/dist/js-dos.js', kind: 'emulate' },
+  jsdos: { id: 'jsdos', label: 'js-dos — DOSBox en WASM', cdn: 'https://cdn.jsdelivr.net/npm/js-dos@7/dist/js-dos.js', vendor: './vendor/jsdos/js-dos.js', kind: 'emulate' },
   apk: { id: 'apk', label: 'Analyseur APK (permissions + app web hybride)', kind: 'analyze' },
   report: { id: 'report', label: 'Rapport d’analyse (non exécutable dans un navigateur)', kind: 'report' },
 };
@@ -178,10 +178,13 @@ export function jsdosMeta(main) {
   return JSON.stringify({ type: 'dosbox', main: String(main || 'GAME.EXE').toUpperCase() }, null, 1);
 }
 // files: [{name, data(string|Uint8Array)}] → entrées pour buildZipStored (apk.js)
+// format bundle v7 : .jsdos/jsdos.json + .jsdos/dosbox.conf (plus les variantes legacy v6)
 export function buildDosBundle(files, main) {
   const entries = (files || []).map((f) => ({ name: String(f.name), data: f.data }));
-  entries.push({ name: 'game.jsdos', data: jsdosMeta(main) });
-  entries.push({ name: 'jsdos.conf', data: jsdosConf(main) });
+  entries.push({ name: '.jsdos/jsdos.json', data: jsdosMeta(main) });
+  entries.push({ name: '.jsdos/dosbox.conf', data: jsdosConf(main) });
+  entries.push({ name: 'game.jsdos', data: jsdosMeta(main) }); // legacy v6
+  entries.push({ name: 'jsdos.conf', data: jsdosConf(main) });   // legacy v6
   return entries;
 }
 
