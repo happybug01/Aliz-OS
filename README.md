@@ -122,6 +122,8 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.24.0** �
 2. **💾 Jeux MS-DOS réels** → **js-dos (DOSBox compilé en WASM)**, servi localement par le site : **DOOM shareware 1.9 jouable en 1 clic** (bundle .jsdos téléchargé), Wolfenstein 3D / Commander Keen / Duke Nukem 3D en fournissant les fichiers DOS (bundle construit à la volée)
 3. **📱🔍 Tout le reste est analysé, jamais exécuté** : .apk (permissions + app web hybride), .exe Windows (rapport PE : machine, sections, imports, score), .jar Java, .iso, .dmg macOS, ROM de consoles — détection par octets magiques + rapport d’audit
 
+**🎁 Bibliothèque intégrée** : DOOM shareware (redistribuable) embarqué dans `jeux/` → jouable hors-ligne en 1 clic.
+
 App **🧩 Compatibilité** : onglets Catalogue (18 vrais jeux/apps référencés) / Mes fichiers / Machines (sessions en cours, arrêt en un clic). Import binaire fidèle (latin1) dans `/Téléchargements`.
 
 ## 📚 Documentation

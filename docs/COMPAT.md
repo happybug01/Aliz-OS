@@ -11,6 +11,22 @@ Aliz-OS peut faire tourner des **vrais jeux et applications existants** (pas seu
 | `.jar` Java | Minecraft Classic 0.30 | rapport (JVM requise, impossible dans un navigateur) |
 | `.iso`, `.dmg`, `.msi`, ROM (`.nes/.gba/.gbc/.sfc/.z64/.bin…`) | ISO Windows/Linux, apps macOS, ROM NES/GB/SNES/N64/Mega Drive | détection + rapport (console identifiée ; pour les ROM, il vous faut VOTRE copie légale) |
 
+## 🎁 Bibliothèque intégrée (fournie avec l'OS)
+
+Des jeux **gratuitement redistribuables** sont embarqués dans le dépôt (dossier `jeux/`) et servis
+par le site lui-même : ils se lancent **hors-ligne**, en fetch même-origine (`./jeux/...`), sans aucun
+CDN externe au moment de jouer.
+
+| Fichier | Jeu | Licence |
+| --- | --- | --- |
+| `jeux/doom-shareware.jsdos` | DOOM épisode 1, shareware v1.9 (id Software, 1993) | Shareware id Software — redistribution libre non commerciale |
+| `jeux/flash-demo.swf` | plus petit SWF valide (mathiasbynens/small) | CC0 |
+
+**Règle de licence de l'OS** (documentée dans `jeux/README.md`) : on n'embarque que du logiciel
+gratuit et librement redistribuable (open-source MIT/GPL/CC0, freeware, shareware explicitement
+redistribuable). Les jeux propriétaires ne sont jamais embarqués : l'OS se contente de les analyser
+(rapport) ou de les exécuter si VOUS fournissez votre copie légale.
+
 ## Détection
 
 `src/core/compat.js` (module pur, testé) détecte le format par **octets magiques** + extension :
