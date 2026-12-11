@@ -1,7 +1,7 @@
 # ✨ Aliz-OS — Toutes les fonctionnalités
 
 > Document aussi lu par l’app **📚 Aide** intégrée à l’OS (servi depuis `docs/FEATURES.md`).
-> Version actuelle : **v1.23.0** — 82 applications (dont 35 jeux).
+> Version actuelle : **v1.24.0** — 83 applications (dont 35 jeux).
 
 ## 🖥️ Le système (noyau)
 
@@ -48,7 +48,7 @@
 
 ## 🧰 Applications intégrées (sélection)
 
-Explorateur, Bloc-notes (recherche, compteur, aperçu Markdown), Terminal (autocomplétion, historique), Calculatrice (parseur sans `eval`, historique), Horloge (chrono, minuteur, monde, **alarmes**), Galerie (fonds d’écran), Navigateur (onglets, historique, favoris, YouTube dans l’OS, mode lecture), Moniteur, Paramètres, À propos, **Store**, Corbeille, Tâches, Calendrier, Contacts, Pomodoro, Éditeur MD, Tableur (`=SUM`…), Convertisseur d’unités, Devises (taux en direct), Outils dev (Base64, SHA-256, JSON, diff…), Générateur de mdp, **Coffre-fort AES-256-GCM**, Météo, Actualités RSS, Horloge mondiale, Traducteur, Lecteur audio, Visionneuse, **Paint**, **Studio Vidéo**, **Aliz-DB**, **Automatisations**, **Photomaton**, **Capture d’écran**, **Code-barres**, **Activité**, **Succès**, **Aide**…
+Explorateur, Bloc-notes (recherche, compteur, aperçu Markdown), Terminal (autocomplétion, historique), Calculatrice (parseur sans `eval`, historique), Horloge (chrono, minuteur, monde, **alarmes**), Galerie (fonds d’écran), Navigateur (onglets, historique, favoris, YouTube dans l’OS, mode lecture), Moniteur, Paramètres, À propos, **Store**, Corbeille, Tâches, Calendrier, Contacts, Pomodoro, Éditeur MD, Tableur (`=SUM`…), Convertisseur d’unités, Devises (taux en direct), Outils dev (Base64, SHA-256, JSON, diff…), Générateur de mdp, **Coffre-fort AES-256-GCM**, Météo, Actualités RSS, Horloge mondiale, Traducteur, Lecteur audio, Visionneuse, **Paint**, **Studio Vidéo**, **Aliz-DB**, **Automatisations**, **Photomaton**, **Capture d’écran**, **Code-barres**, **Activité**, **Succès**, **Aide**, **Compatibilité**…
 
 ## 🎮 Jeux (35)
 
