@@ -265,10 +265,11 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
     assert.ok(winSrc.includes(`../apps/${id}.js`), `import de apps/${id}.js`);
   }
   const mainSrc = await readFile(join(ROOT, 'src/main.js'), 'utf8');
-  assert.ok(mainSrc.includes("openApp('audio'"), 'openFile → lecteur audio');
-  assert.ok(mainSrc.includes("openApp('images'"), 'openFile → visionneuse');
-  assert.ok(mainSrc.includes("openApp('mdeditor'"), 'openFile → éditeur MD');
-  assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
+  assert.ok(mainSrc.includes("openWith('audio'"), 'openFile → lecteur audio (auto-install si Store)');
+  assert.ok(mainSrc.includes("openWith('images'"), 'openFile → visionneuse (auto-install si Store)');
+  assert.ok(mainSrc.includes("openWith('mdeditor'"), 'openFile → éditeur MD (auto-install si Store)');
+  assert.ok(mainSrc.includes("openWith('sheet'"), 'openFile → tableur (auto-install si Store)');
+  assert.ok(mainSrc.includes('storeInstall'), 'openFile auto-installe l’app du Store si absente');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
   assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.23.0');
@@ -606,4 +607,37 @@ test('v1.24.0 : bibliothèque intégrée (jeux/ dans le dépôt, licences libres
   }
   function RUNNERS_OK(m, r) { return !!m.RUNNERS[r]; }
   assert.ok(existsSync(join(ROOT, 'jeux/README.md')), 'jeux/README.md documente les licences');
+});
+
+test('v1.24.0 : modèle « OS sobre + Store » — base OS + applis phares préinstallées, le reste installable', async () => {
+  const apps = await import('../src/core/apps.js');
+  const store = await import('../src/core/store.js');
+  const { APPS, BASE_APP_IDS, listApps, isBaseApp } = apps;
+  assert.equal(BASE_APP_IDS.length, 18, '12 applis de base + 6 applis phares « faites par nous »');
+  for (const id of BASE_APP_IDS) {
+    const a = APPS.find((x) => x.id === id);
+    assert.ok(a && a.base === true && a.preinstalled !== false, `${id} = base, préinstallée`);
+    assert.ok(isBaseApp(a));
+  }
+  // tout le reste : Store uniquement (preinstalled:false, pas d'icône bureau)
+  const rest = APPS.filter((a) => !BASE_APP_IDS.includes(a.id));
+  assert.equal(rest.length, 65);
+  assert.ok(rest.every((a) => a.preinstalled === false && a.desktop === false), 'le reste est Store-only');
+  assert.ok(rest.filter((a) => a.category === 'Jeux').length === 35, 'les 35 jeux sont dans le Store');
+  assert.ok(rest.some((a) => a.id === 'mines') && rest.some((a) => a.id === 'paint'), 'jeux + utilitaires déplacés');
+  // protection : CORE_APP_IDS = base (non désinstallables)
+  assert.deepEqual([...store.CORE_APP_IDS].sort(), [...BASE_APP_IDS].sort());
+  assert.equal(store.canUninstall('tetris'), true);
+  assert.equal(store.canUninstall('files'), false);
+  assert.equal(store.canUninstall('compat'), false);
+  // état par défaut = 18 ; install d'un jeu possible
+  let st = store.sanitizeStoreState(null, APPS);
+  assert.equal(st.installed.length, 18);
+  assert.equal(listApps().length, 18, 'menu/bureau par défaut = 18 apps');
+  st = store.install(st, 'tetris', APPS);
+  assert.ok(store.isInstalled(st, 'tetris'));
+  // openApp bloque les non-installées ; openFile auto-installe (main.js)
+  const mainSrc = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('isInstalled') && mainSrc.includes('ouvrez le Store'), 'openApp bloque si non installée');
+  assert.ok(mainSrc.includes('openWith(') && mainSrc.includes('storeInstall'), 'openFile auto-installe le viewer du Store');
 });

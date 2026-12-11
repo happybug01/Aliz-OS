@@ -591,7 +591,7 @@ test('audio/images : extensions, durée, listes', () => {
   assert.ok(!images.isDataUrlImage('data:text/plain,xxx'));
 });
 
-import { APPS } from '../src/core/apps.js';
+import { APPS, BASE_APP_IDS, isBaseApp } from '../src/core/apps.js';
 import * as store from '../src/core/store.js';
 import * as colors from '../src/core/colors.js';
 import * as rnd from '../src/core/random.js';
@@ -604,20 +604,30 @@ import * as imgresize from '../src/core/imgresize.js';
 test('store : catalogue, état par défaut, install/désinstall, protection cœur, recherche, catégories', () => {
   assert.equal(APPS.length, 83);
   assert.ok(APPS.some((a) => a.id === 'store' && a.desktop === true), 'le Store est préinstallé et sur le bureau');
+    // v1.24.0 : seules les applis de base de l'OS + nos applis phares restent preinstallees (18),
+  // tout le reste (35 jeux + utilitaires/media/productivite) est dans le Store (preinstalled:false)
   const storeOnly = APPS.filter((a) => a.preinstalled === false).map((a) => a.id);
-  assert.deepEqual([...storeOnly].sort(), ['activite', 'aide', 'barcode', 'clipboard', 'colors', 'gradient', 'imgresize', 'photobooth', 'random', 'ruler', 'screenshot', 'succes', 'sysinfo', 'textstats']);
+  assert.deepEqual([...storeOnly].sort(), APPS.filter((a) => !BASE_APP_IDS.includes(a.id)).map((a) => a.id).sort());
+  assert.ok(storeOnly.includes('mines') && storeOnly.includes('tetris') && storeOnly.length === 65, 'jeux + extras dans le Store');
+  assert.ok(!storeOnly.includes('files') && !storeOnly.includes('compat'), 'base + phares preinstallees');
+  assert.ok(APPS.filter((a) => a.desktop === true).every((a) => BASE_APP_IDS.includes(a.id)), 'seules les apps base/phares ont une icone bureau');
   const def = store.defaultInstalled(APPS);
-  assert.equal(def.length, 69);
+  assert.equal(def.length, 18);
+  assert.deepEqual([...def].sort(), [...BASE_APP_IDS].sort());
   assert.ok(!def.includes('colors'));
   let st = store.sanitizeStoreState(null, APPS);
-  assert.equal(st.installed.length, 69, 'état par défaut = préinstallées');
+  assert.equal(st.installed.length, 18, 'etat par defaut = base OS + applis phares (18)');
   st = store.install(st, 'colors', APPS);
   assert.ok(store.isInstalled(st, 'colors'));
   st = store.uninstall(st, 'colors', APPS);
   assert.ok(!store.isInstalled(st, 'colors'));
   assert.throws(() => store.uninstall(st, 'settings', APPS), /système/);
+  assert.throws(() => store.uninstall(st, 'files', APPS), /système/);
+  assert.throws(() => store.uninstall(st, 'compat', APPS), /système/);
   assert.throws(() => store.install(st, 'inconnu', APPS), /inconnue/);
   assert.equal(store.canUninstall('g2048'), true);
+  assert.equal(store.canUninstall('mines'), true);
+  assert.equal(store.canUninstall('terminal'), false);
   assert.equal(store.canUninstall('store'), false);
   // sanitize : entrée sale -> repli propre, cœur toujours présent
   const dirty = store.sanitizeStoreState({ installed: ['colors', 'bidon', 'settings'] }, APPS);
@@ -629,14 +639,14 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   assert.ok(store.categories(APPS).includes('Jeux'));
   assert.ok(store.byCategory(APPS, 'Jeux').every((a) => a.category === 'Jeux'));
   assert.equal(store.byCategory(APPS, 'Tous').length, 83);
-  assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 14);
+  assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 65);
   assert.ok(store.featured(APPS).length >= 3);
   // persistance VFS
   const root = createRoot();
   store.saveStoreState(root, st, APPS);
   const loaded = store.loadStoreState(root, APPS);
   assert.deepEqual(loaded.installed.sort(), st.installed.sort());
-  assert.equal(store.visibleApps(root, APPS).length, 69);
+  assert.equal(store.visibleApps(root, APPS).length, 18);
 });
 
 test('colors : hex↔rgb↔hsl, contraste WCAG, meilleure couleur de texte', () => {

@@ -1,11 +1,12 @@
 import { loadJson, saveJson } from './datastore.js';
-import { APPS } from './apps.js';
+import { APPS, BASE_APP_IDS } from './apps.js';
 import { sanitizeVersions } from './storeMeta.js';
 
 export const STORE_FILE = 'store';
 
 // Apps système protégées : jamais désinstallables
-export const CORE_APP_IDS = Object.freeze(['store', 'settings', 'files', 'about']);
+// v1.24.0 : applis de base de l'OS + applis phares « faites par nous » (CORE = BASE_APP_IDS)
+export const CORE_APP_IDS = Object.freeze([...BASE_APP_IDS]);
 
 export function catalogIds(catalog = APPS) {
   return catalog.map((a) => a.id);

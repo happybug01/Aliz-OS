@@ -4,7 +4,7 @@ import { seedVfs, OS_VERSION } from './core/seed.js';
 import { exportSave, importSave, SaveError } from './core/save.js';
 import { APPS, getApp, isValidAppId, listApps } from './core/apps.js';
 import { allApps } from './core/publisher.js';
-import { loadStoreState, isInstalled } from './core/store.js';
+import { loadStoreState, saveStoreState, isInstalled, install as storeInstall } from './core/store.js';
 import { loadAutosave, writeAutosave, clearAutosave, AUTOSAVE_KEY } from './ui/storage.js';
 import { listAccounts, getCurrentAccount, getCurrentAccountId, setCurrentAccount, saveSlot, loadSlot, hasSlot, createAccount, updateAccount, verifyAccountPin } from './core/accounts.js';
 import { remoteLogin, remotePush, remotePullMeta, ghUser, isEncryptedPayload, decryptSave } from './core/remote.js';
@@ -349,16 +349,26 @@ async function start() {
     addRecent(recent, path);
     ctx.setSetting('recentFiles', recent.list);
     const base = path.split('/').pop();
+    // v1.24.0 : si l'appli d'ouverture n'est pas installée (Store), on l'installe à la volée
+    const openWith = (appId) => {
+      const catalog = allApps(ctx.vfs, APPS);
+      if (!isInstalled(loadStoreState(ctx.vfs, catalog), appId)) {
+        saveStoreState(ctx.vfs, storeInstall(loadStoreState(ctx.vfs, catalog), appId, catalog));
+        ctx.changed();
+        toasts.notify(`« ${catalog.find((a) => a.id === appId)?.name || appId} » installée depuis le Store 📦`, 'success');
+      }
+      ctx.openApp(appId, { file: path, title: base });
+    };
     if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|weba)$/i.test(path)) {
-      ctx.openApp('audio', { file: path, title: base });
+      openWith('audio');
     } else if (/\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i.test(path)) {
-      ctx.openApp('images', { file: path, title: base });
+      openWith('images');
     } else if (/\.md$/i.test(path)) {
-      ctx.openApp('mdeditor', { file: path, title: base });
+      openWith('mdeditor');
     } else if (/\.csv$/i.test(path)) {
-      ctx.openApp('sheet', { file: path, title: base });
+      openWith('sheet');
     } else if (/\.(txt|json|js|mjs|css|html|log|xml)$/i.test(path)) {
-      ctx.openApp('notepad', { file: path, title: base });
+      openWith('notepad');
     } else {
       ctx.openApp('files');
       toasts.notify(`${path} — ouvrez-le depuis l'Explorateur`, 'info', 5000);

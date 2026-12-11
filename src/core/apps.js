@@ -88,6 +88,24 @@ export const APPS = Object.freeze([
   { id: 'compat', name: 'Compatibilité', icon: '🧩', w: 980, h: 640, singleton: true, desktop: true, category: 'Système', featured: true, desc: 'Couche de compatibilité pour les VRAIS jeux & apps existants : jeux Flash .swf (Ruffle WASM), jeux MS-DOS (.exe/.jsdos → DOSBox WASM, ex. DOOM shareware en 1 clic), analyse .apk/.exe Windows/.dmg/.iso/ROM avec rapport d’audit — le tout dans des machines virtuelles sandboxées.', hint: 'Faire tourner de vrais jeux existants (Flash, DOS…) dans l’OS' }
 ]);
 
+// v1.24.0 — modèle « OS sobre + Store » :
+// seules les applis DE BASE de l'OS (Explorateur, Terminal, Paramètres, Store…) et les applis
+// phares faites par nous (Studio Dev, Coffre-fort, Studio Vidéo, Aliz-DB, Automatisations, Compatibilité…)
+// restent PRÉINSTALLÉES (bureau + menu). Tout le reste (35 jeux, utilitaires, média, productivité…)
+// passe dans le Store : preinstalled:false + desktop:false → installable à la demande.
+export const BASE_APP_IDS = Object.freeze([
+  // applis de base de l'OS (toujours installées, non désinstallables)
+  'files', 'trash', 'terminal', 'notepad', 'calculator', 'settings', 'about',
+  'store', 'moniteur', 'gallery', 'clock', 'browser',
+  // applis phares faites par nous (v1.20.0 → v1.24.0)
+  'devstudio', 'vault', 'videostudio', 'aldb', 'automator', 'compat',
+]);
+for (const a of APPS) {
+  if (BASE_APP_IDS.includes(a.id)) a.base = true;
+  else { a.preinstalled = false; a.desktop = false; }
+}
+export function isBaseApp(a) { return !!a && a.base === true; }
+
 export class AppError extends Error {
   constructor(code, message) {
     super(message);

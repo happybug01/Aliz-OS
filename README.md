@@ -12,6 +12,8 @@ Zéro dépendance, zéro build : HTML/CSS/JS en modules ES natifs. **v1.24.0** �
 
 (Pages est déjà activé sur le dépôt ; le workflow `.github/workflows/pages.yml` redéploie automatiquement le site à chaque push sur `main`.)
 
+> **Modèle « OS sobre + Store » (v1.24.0)** : seules les **applis de base de l'OS** (Explorateur, Terminal, Bloc-notes, Calculatrice, Paramètres, Store, Horloge, Galerie, Navigateur, Moniteur, Corbeille, À propos) et **nos applis phares** (Studio Dev, Coffre-fort, Studio Vidéo, Aliz-DB, Automatisations, 🧩 Compatibilité) sont préinstallées — 18 apps, non désinstallables. **Tout le reste** (les 35 jeux, utilitaires, média, productivité…) est dans le **Store** 🛍️ : installable en 1 clic, et le double-clic sur un fichier installe automatiquement le bon lecteur.
+
 ## 🖥️ Deux versions : PC et mobile
 
 - **Version PC** (clavier/souris) : raccourcis globaux (`Ctrl+Espace`, `Ctrl+K`, `Alt+Tab`, `Ctrl+W`, `Ctrl+Shift+Flèches` pour aimanter), aperçus des fenêtres au survol de la barre des tâches, menus contextuels au clic droit, 4 bureaux virtuels (`Ctrl+1..4`), snap des fenêtres en tirant vers les bords.
