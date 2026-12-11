@@ -857,3 +857,5 @@ kbd { background: var(--panel-2); border: 1px solid var(--border-strong); border
 .cp-stage-bar { display: flex; align-items: center; gap: 6px; background: var(--panel); border-bottom: 1px solid var(--border); padding: 4px 8px; color: var(--text); }
 .cp-frame { flex: 1; border: 0; width: 100%; background: #000; }
 .cp-sesshint { font-size: 11px; }
+.cp-bundled-h { margin: 4px 2px 8px; font-size: 13px; color: var(--accent); }
+.cp-card.cp-bundled { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }

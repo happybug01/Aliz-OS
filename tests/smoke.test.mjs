@@ -591,3 +591,19 @@ test('v1.24.0 : assets js-dos servis par le site (vendor + racine pour wdosbox)'
   const src = await readFile(join(ROOT, 'src/apps/compat.js'), 'utf8');
   assert.ok(src.includes("RUNNERS.jsdos.vendor"), 'runner js-dos chargé depuis vendor/');
 });
+
+test('v1.24.0 : bibliothèque intégrée (jeux/ dans le dépôt, licences libres uniquement)', async () => {
+  const { existsSync } = await import('node:fs');
+  const core = await import('../src/core/compat.js');
+  assert.ok(core.BUNDLED.length >= 2, 'au moins 2 jeux fournis avec l’OS');
+  for (const b of core.BUNDLED) {
+    assert.ok(RUNNERS_OK(core, b.runner), `runner ${b.runner} valide`);
+    assert.ok(b.license && /CC0|MIT|GPL|Shareware|Freeware|redistrib/i.test(b.license), `licence déclarée pour ${b.id}: ${b.license}`);
+    for (const f of b.files) {
+      assert.ok(existsSync(join(ROOT, f)), `fichier embarqué présent: ${f}`);
+      assert.ok(f.startsWith('jeux/'), 'les jeux embarqués vivent dans jeux/');
+    }
+  }
+  function RUNNERS_OK(m, r) { return !!m.RUNNERS[r]; }
+  assert.ok(existsSync(join(ROOT, 'jeux/README.md')), 'jeux/README.md documente les licences');
+});

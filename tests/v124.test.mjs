@@ -139,3 +139,19 @@ test('CANDIDATE_EXTS couvre les formats réels', () => {
     assert.ok(ROM_CONSOLES['.nes']);
   }
 });
+
+test('BUNDLED : bibliothèque intégrée valide (fichiers jeux/, runners, licences)', async () => {
+  const { existsSync } = await import('node:fs');
+  const { BUNDLED, RUNNERS } = await import('../src/core/compat.js');
+  const path = await import('node:path');
+  const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
+  assert.ok(BUNDLED.length >= 2);
+  const doom = BUNDLED.find((b) => b.id === 'bundled-doom');
+  assert.ok(doom && doom.runner === 'jsdos' && doom.files[0].endsWith('.jsdos'));
+  for (const b of BUNDLED) {
+    assert.ok(RUNNERS[b.runner], `runner valide ${b.id}`);
+    assert.ok(b.files.every((f) => f.startsWith('jeux/')), 'chemins jeux/');
+    assert.ok(existsSync(path.join(ROOT, b.files[0])), `fichier embarqué: ${b.files[0]}`);
+    assert.ok(/CC0|MIT|GPL|Shareware|Freeware|redistrib/i.test(b.license || ''), `licence ${b.id}`);
+  }
+});

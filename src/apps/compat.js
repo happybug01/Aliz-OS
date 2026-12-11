@@ -9,7 +9,7 @@ import { parseZip, extractEntry, buildZipStored, parseUsesSdk, analyzePermission
 import { analyzeBinary, analyzePe } from '../core/binfmt.js';
 import {
   detectCompat, planFor, classifyZipEntries, CATALOG, sanitizeCatalog, RUNNERS,
-  CANDIDATE_EXTS, bytesToLatin1, latin1ToBytes, buildDosBundle, makeDemoSwf,
+  CANDIDATE_EXTS, bytesToLatin1, latin1ToBytes, buildDosBundle, makeDemoSwf, BUNDLED,
 } from '../core/compat.js';
 
 const RUFFLE_CDN = RUNNERS.ruffle.cdn;
@@ -119,6 +119,36 @@ export function mount(body, winCtx) {
   function renderCatalog() {
     const pane = $('.cp-catalog');
     pane.innerHTML = '';
+    // 🎁 bibliothèque intégrée (fournie avec l'OS, hors-ligne)
+    if (BUNDLED.length) {
+      const h = document.createElement('h3');
+      h.className = 'cp-bundled-h';
+      h.textContent = '🎁 Bibliothèque intégrée — fournie avec l’OS (hors-ligne)';
+      pane.appendChild(h);
+    }
+    for (const c of BUNDLED) {
+      const card = document.createElement('div');
+      card.className = 'cp-card cp-bundled';
+      card.innerHTML = `
+        <div class="cp-card-ico">${c.type === 'jeu' ? '🎮' : '📱'}</div>
+        <div class="cp-card-main">
+          <b>${c.title}</b>
+          <span class="fx-muted">${c.author} · ${c.year} · 📦 dans l’OS</span>
+          <span class="cp-card-note">${c.note}</span>
+          <span class="cp-card-badge">${RUNNERS[c.runner].label} · Licence : ${c.license}</span>
+        </div>
+        <div class="cp-card-act"></div>`;
+      const b = document.createElement('button');
+      b.className = 'st-btn primary';
+      b.textContent = '▶ Lancer';
+      b.addEventListener('click', () => launchBundled(c));
+      $('.cp-card-act', card).appendChild(b);
+      pane.appendChild(card);
+    }
+    const h2 = document.createElement('h3');
+    h2.className = 'cp-bundled-h';
+    h2.textContent = '🗂️ Catalogue — vrais jeux & applications existants';
+    pane.appendChild(h2);
     for (const c of catalog) {
       const card = document.createElement('div');
       card.className = 'cp-card';
@@ -153,6 +183,26 @@ export function mount(body, winCtx) {
     const r = await fetch(url, { referrerPolicy: 'no-referrer' });
     if (!r.ok) throw new Error(`HTTP ${r.status} pour ${url}`);
     return new Uint8Array(await r.arrayBuffer());
+  }
+
+  // lance un jeu de la bibliothèque intégrée : fichiers servis par le site (./jeux/...), hors-ligne
+  async function launchBundled(entry) {
+    winCtx.notify(`📦 Lancement depuis la bibliothèque intégrée : « ${entry.title} »…`, 'info');
+    try {
+      const files = [];
+      for (const rel of entry.files) {
+        const r = await fetch('./' + rel); // même origine — aucun CDN externe
+        if (!r.ok) throw new Error(`HTTP ${r.status} pour ./${rel}`);
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        files.push({ name: rel.split('/').pop(), bytes });
+      }
+      const first = files[0];
+      const plan = planFor(first.name, first.bytes, zipEntriesOf(first.name, first.bytes));
+      pending = { name: first.name, bytes: first.bytes, files, entry, plan };
+      showAnalysis(pending);
+    } catch (err) {
+      winCtx.notify(`Bibliothèque intégrée illisible : ${err.message}`, 'error');
+    }
   }
 
   async function launchFromUrl(entry) {

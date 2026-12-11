@@ -307,6 +307,24 @@ export function catalogEntry(id) {
   return CATALOG.find((c) => c.id === id) || null;
 }
 
+// ---------- bibliothèque intégrée : jeux fournis AVEC l'OS (fichiers du site, hors-ligne) ----------
+// Règle de licence : uniquement gratuit + librement redistribuable (open-source, freeware,
+// shareware explicitement redistribuable). Voir jeux/README.md.
+export const BUNDLED = [
+  {
+    id: 'bundled-doom', title: 'DOOM — épisode 1 (shareware v1.9)', year: 1993, author: 'id Software',
+    type: 'jeu', format: 'jsdos', runner: 'jsdos', files: ['jeux/doom-shareware.jsdos'],
+    license: 'Shareware id Software (redistribution libre non commerciale)',
+    note: '📦 Fourni avec l’OS (2,4 Mo, servi par le site, jouable hors-ligne) — bundle js-dos → DOSBox WASM.',
+  },
+  {
+    id: 'bundled-swf-demo', title: 'flash-demo.swf — plus petit SWF valide', year: 2014, author: 'mathiasbynens/small',
+    type: 'jeu', format: 'swf', runner: 'ruffle', files: ['jeux/flash-demo.swf'],
+    license: 'CC0 (domaine public)',
+    note: '📦 Fourni avec l’OS — vérifie Ruffle (WASM) dans la machine virtuelle.',
+  },
+];
+
 export function sanitizeCatalog(list) {
   const seen = new Set();
   return (list || []).filter((c) => {
