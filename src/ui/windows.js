@@ -49,6 +49,7 @@ import { reportGame } from '../core/gamekit.js'; // v1.22.0 : succès des jeux
 import * as videostudioApp from '../apps/videostudio.js';
 import * as aldbApp from '../apps/aldb.js';
 import * as automatorApp from '../apps/automator.js';
+import * as compatApp from '../apps/compat.js';
 
 const LOADERS = {
   files: filesApp.mount,
@@ -96,7 +97,9 @@ const LOADERS = {
   // v1.23.0
   videostudio: videostudioApp.mount,
   aldb: aldbApp.mount,
-  automator: automatorApp.mount
+  automator: automatorApp.mount,
+  // v1.24.0
+  compat: compatApp.mount
 };
 
 // Charge à la demande les apps du Store (non préinstallées) et les apps

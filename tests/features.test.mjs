@@ -602,15 +602,15 @@ import * as sysinfo from '../src/core/sysinfo.js';
 import * as imgresize from '../src/core/imgresize.js';
 
 test('store : catalogue, état par défaut, install/désinstall, protection cœur, recherche, catégories', () => {
-  assert.equal(APPS.length, 82);
+  assert.equal(APPS.length, 83);
   assert.ok(APPS.some((a) => a.id === 'store' && a.desktop === true), 'le Store est préinstallé et sur le bureau');
   const storeOnly = APPS.filter((a) => a.preinstalled === false).map((a) => a.id);
   assert.deepEqual([...storeOnly].sort(), ['activite', 'aide', 'barcode', 'clipboard', 'colors', 'gradient', 'imgresize', 'photobooth', 'random', 'ruler', 'screenshot', 'succes', 'sysinfo', 'textstats']);
   const def = store.defaultInstalled(APPS);
-  assert.equal(def.length, 68);
+  assert.equal(def.length, 69);
   assert.ok(!def.includes('colors'));
   let st = store.sanitizeStoreState(null, APPS);
-  assert.equal(st.installed.length, 68, 'état par défaut = préinstallées');
+  assert.equal(st.installed.length, 69, 'état par défaut = préinstallées');
   st = store.install(st, 'colors', APPS);
   assert.ok(store.isInstalled(st, 'colors'));
   st = store.uninstall(st, 'colors', APPS);
@@ -628,7 +628,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   assert.ok(store.searchCatalog(APPS, 'jeu').length >= 3);
   assert.ok(store.categories(APPS).includes('Jeux'));
   assert.ok(store.byCategory(APPS, 'Jeux').every((a) => a.category === 'Jeux'));
-  assert.equal(store.byCategory(APPS, 'Tous').length, 82);
+  assert.equal(store.byCategory(APPS, 'Tous').length, 83);
   assert.ok(store.listAvailable(APPS, store.sanitizeStoreState(null, APPS)).length === 14);
   assert.ok(store.featured(APPS).length >= 3);
   // persistance VFS
@@ -636,7 +636,7 @@ test('store : catalogue, état par défaut, install/désinstall, protection cœu
   store.saveStoreState(root, st, APPS);
   const loaded = store.loadStoreState(root, APPS);
   assert.deepEqual(loaded.installed.sort(), st.installed.sort());
-  assert.equal(store.visibleApps(root, APPS).length, 68);
+  assert.equal(store.visibleApps(root, APPS).length, 69);
 });
 
 test('colors : hex↔rgb↔hsl, contraste WCAG, meilleure couleur de texte', () => {

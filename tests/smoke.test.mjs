@@ -255,7 +255,7 @@ test('le registre d\'apps est cohérent (ids uniques, tailles positives)', async
 test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS + openFile)', async () => {
   const { APPS, listApps } = await import('../src/core/apps.js');
   const NEW20 = ['todo', 'calendar', 'contacts', 'pomodoro', 'mdeditor', 'sheet', 'units', 'currency', 'devtools', 'passgen', 'vault', 'weather', 'news', 'worldclock', 'translator', 'audio', 'images', 'g2048', 'snake', 'hangman'];
-  assert.equal(APPS.length, 82, '79 apps + 3 grosses apps v1.23.0 = 82');
+  assert.equal(APPS.length, 83, '79 + 3 (v1.23.0) + 1 compat (v1.24.0) = 83');
   for (const id of NEW20) {
     assert.ok(APPS.some((a) => a.id === id), `app ${id} enregistrée`);
   }
@@ -271,9 +271,9 @@ test('v1.7.0 : les 20 nouvelles fonctionnalités sont câblées (APPS + LOADERS 
   assert.ok(mainSrc.includes("openApp('sheet'"), 'openFile → tableur');
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.ok(idx.includes('styles/features.css'), 'features.css lié');
-  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
+  assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.23.0');
   const seed = await readFile(join(ROOT, 'src/core/seed.js'), 'utf8');
-  assert.ok(seed.includes("OS_VERSION = '1.23.0'"));
+  assert.ok(seed.includes("OS_VERSION = '1.24.0'"));
   const fs = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.fx-app', '.fx-item', '.fx-input', '.fx-cal-grid', '.fx-g2048-cell', '.fx-snake-canvas', '.fx-keyboard', '.fx-img-viewer', '.fx-vault-lock', '.fx-weather-now']) {
     assert.ok(fs.includes(cls), `classe ${cls} présente`);
@@ -503,7 +503,7 @@ test('v1.22.0 : 15 nouvelles fonctions câblées (bureau perso, app lock, zip, g
   }
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   for (const m of ['deskitems', 'applock', 'appshortcuts', 'zipfs', 'grep', 'preview', 'usage', 'alarms', 'paint', 'code39', 'achievements']) {
-    assert.ok(idx.includes(`core/${m}.js?v=1.23.0`), `core/${m}.js dans l'import map`);
+    assert.ok(idx.includes(`core/${m}.js?v=1.24.0`), `core/${m}.js dans l'import map`);
   }
   const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
   for (const id of NEW7) assert.ok(new RegExp(`${id}:\\s*\\w+App\\.mount`).test(winSrc), `LOADERS[${id}]`);
@@ -528,7 +528,7 @@ test('v1.22.0 : 15 nouvelles fonctions câblées (bureau perso, app lock, zip, g
   for (const cls of ['.widget', '.sticky', '.fe-preview', '.ac-chart', '.pt-canvas', '.pb-stage', '.ss-img', '.bc-out', '.sc-bar', '.aide-doc']) {
     assert.ok(css.includes(cls), `classe ${cls}`);
   }
-  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
+  assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.23.0');
 });
 
 test('v1.23.0 : 3 GROSSES nouveautés câblées (Studio Vidéo 🎬, Aliz-DB 🗄️ SQL, Automatisations ⚡)', async () => {
@@ -541,7 +541,7 @@ test('v1.23.0 : 3 GROSSES nouveautés câblées (Studio Vidéo 🎬, Aliz-DB �
   }
   const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
   for (const m of ['sql', 'videoedit', 'automations']) {
-    assert.ok(idx.includes(`core/${m}.js?v=1.23.0`), `core/${m}.js dans l'import map`);
+    assert.ok(idx.includes(`core/${m}.js?v=1.24.0`), `core/${m}.js dans l'import map`);
   }
   const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
   for (const id of BIG3) assert.ok(new RegExp(`${id}:\\s*\\w+App\\.mount`).test(winSrc), `LOADERS[${id}]`);
@@ -558,5 +558,28 @@ test('v1.23.0 : 3 GROSSES nouveautés câblées (Studio Vidéo 🎬, Aliz-DB �
   assert.ok(au.includes('sanitizeRule') && au.includes('runActions'), 'automator: édition + test des règles');
   const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
   for (const cls of ['.vs-clip', '.vs-timeline', '.db-sql', '.au-rule']) assert.ok(css.includes(cls), `classe ${cls}`);
-  assert.ok(idx.includes('v=1.23.0'), 'cache-bust v1.23.0');
+  assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.23.0');
+});
+
+test('v1.24.0 : couche de compatibilité 🧩 câblée (app compat + module core/compat.js + catalogue vrais jeux)', async () => {
+  const { APPS } = await import('../src/core/apps.js');
+  assert.ok(APPS.some((a) => a.id === 'compat' && a.desktop), 'app compat enregistrée (icône bureau)');
+  const mod = await import('../src/apps/compat.js');
+  assert.equal(typeof mod.mount, 'function', 'compat.js exporte mount()');
+  const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
+  assert.ok(idx.includes('core/compat.js?v=1.24.0'), 'core/compat.js dans l\'import map');
+  assert.ok(idx.includes('apps/compat.js?v=1.24.0'), 'apps/compat.js dans l\'import map');
+  const winSrc = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  assert.ok(/compat:\s*compatApp\.mount/.test(winSrc), 'LOADERS[compat]');
+  const core = await import('../src/core/compat.js');
+  assert.ok(core.CATALOG.length >= 15, 'catalogue de vrais jeux/apps (>=15)');
+  assert.ok(core.CATALOG.some((c) => c.id === 'doom-shareware' && c.runner === 'jsdos'), 'DOOM shareware jouable en 1 clic');
+  assert.ok(core.RUNNERS.ruffle.cdn.includes('ruffle') && core.RUNNERS.jsdos.cdn.includes('js-dos'), 'CDN émulateurs WASM épinglés');
+  const appSrc = await readFile(join(ROOT, 'src/apps/compat.js'), 'utf8');
+  assert.ok(appSrc.includes('ruffleDoc') && appSrc.includes('jsdosDoc'), 'pages hôtes Ruffle / js-dos');
+  assert.ok(appSrc.includes('sandbox="allow-scripts allow-same-origin'), 'iframe sandboxée (bac à sable)');
+  assert.ok(appSrc.includes('buildDosBundle') && appSrc.includes('buildZipStored'), 'construction de bundle js-dos à la volée');
+  const css = await readFile(join(ROOT, 'styles/features.css'), 'utf8');
+  for (const cls of ['.cp-card', '.cp-stage', '.cp-frame', '.cp-analysis']) assert.ok(css.includes(cls), `classe ${cls}`);
+  assert.ok(idx.includes('v=1.24.0'), 'cache-bust v1.24.0');
 });

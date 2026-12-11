@@ -826,3 +826,34 @@ kbd { background: var(--panel-2); border: 1px solid var(--border-strong); border
 .vs-clip.selected { outline: 2px solid #fff; z-index: 2; }
 .vs-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); z-index: 4; pointer-events: none; }
 .vs-status { font-size: 11px; padding: 0 4px; }
+
+/* ===== v1.24.0 — 🧩 Compatibilité ===== */
+.app-compat { position: relative; display: flex; flex-direction: column; height: 100%; }
+.cp-body { flex: 1; min-height: 0; overflow: auto; }
+.cp-pane { display: none; padding: 10px; }
+.cp-pane.active { display: block; }
+.cp-tab.active { outline: 2px solid var(--accent); }
+.cp-badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+.cp-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.cp-card { display: flex; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+.cp-card-ico { font-size: 26px; }
+.cp-card-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-card-note { font-size: 11px; color: var(--text-dim); }
+.cp-card-badge { font-size: 10px; color: var(--accent); }
+.cp-card-act { display: flex; align-items: center; }
+.cp-drop { border: 2px dashed var(--border-strong); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-dim); margin-bottom: 10px; }
+.cp-drop.over { border-color: var(--accent); color: var(--accent); background: var(--panel-2); }
+.cp-filelist { display: flex; flex-direction: column; gap: 4px; }
+.cp-file { text-align: left; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; }
+.cp-file:hover { border-color: var(--accent); }
+.cp-sess { align-items: center; }
+.cp-analysis { border-top: 1px solid var(--border); background: var(--panel-2); padding: 8px 10px; max-height: 45%; overflow: auto; }
+.cp-a-badge { font-size: 10px; color: var(--accent); border: 1px solid var(--border); border-radius: 999px; }
+.cp-a-label { font-size: 11px; margin: 4px 0; }
+.cp-a-expl { font-size: 12px; margin: 4px 0 8px; }
+.cp-a-report { font-family: var(--mono); font-size: 11px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; white-space: pre-wrap; max-height: 180px; overflow: auto; margin: 0; }
+.cp-stage { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #000; }
+.cp-stage[hidden] { display: none; }
+.cp-stage-bar { display: flex; align-items: center; gap: 6px; background: var(--panel); border-bottom: 1px solid var(--border); padding: 4px 8px; color: var(--text); }
+.cp-frame { flex: 1; border: 0; width: 100%; background: #000; }
+.cp-sesshint { font-size: 11px; }
