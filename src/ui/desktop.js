@@ -303,6 +303,28 @@ export function mountDesktop(ctx, container) {
 
   container.addEventListener('pointerdown', () => closeContextMenu());
 
+  // v1.24.0 — geste tactile : swipe horizontal sur le bureau = changer de bureau virtuel
+  // (les boutons .taskbar-desktops restent visibles en mobile, le swipe en plus)
+  let swipeStart = null;
+  container.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'touch') return;
+    if (ev.target.closest('button, input, textarea, a, .window, .widget, .sticky, [contenteditable]')) return;
+    swipeStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+  });
+  container.addEventListener('pointerup', (ev) => {
+    if (!swipeStart || ev.pointerType !== 'touch') { swipeStart = null; return; }
+    const dx = ev.clientX - swipeStart.x;
+    const dy = ev.clientY - swipeStart.y;
+    const elapsed = Date.now() - swipeStart.t;
+    swipeStart = null;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5 || elapsed > 800) return; // swipe horizontal franc et rapide
+    const cur = ctx.wm && ctx.wm.desktops ? ctx.wm.desktops.current : 0;
+    const n = 4;
+    const next = dx < 0 ? (cur + 1) % n : (cur - 1 + n) % n;
+    ctx.switchDesktop(next);
+    if (typeof ctx.notify === 'function') ctx.notify(`🖥️ Bureau ${next + 1}/${n}`, 'info', 1500);
+  });
+
   function dismissSelection(ev) {
     if (ev.target === icons || ev.target === wallpaper) {
       icons.querySelectorAll('.desktop-icon.selected').forEach((e) => e.classList.remove('selected'));

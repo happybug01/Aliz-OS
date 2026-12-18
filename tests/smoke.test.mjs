@@ -641,3 +641,25 @@ test('v1.24.0 : modèle « OS sobre + Store » — base OS + applis phares préi
   assert.ok(mainSrc.includes('isInstalled') && mainSrc.includes('ouvrez le Store'), 'openApp bloque si non installée');
   assert.ok(mainSrc.includes('openWith(') && mainSrc.includes('storeInstall'), 'openFile auto-installe le viewer du Store');
 });
+
+test('v1.24.0 : compatibilité mobile tactile (bureaux virtuels visibles + swipe, fenêtres plein écran)', async () => {
+  const base = await readFile(join(ROOT, 'styles/base.css'), 'utf8');
+  // la barre des bureaux virtuels ne doit PLUS être cachée en mobile
+  const mobileBlock = base.match(/body\.mobile \.taskbar-save \{[\s\S]*?\n\}/);
+  assert.ok(mobileBlock && !mobileBlock[0].includes('taskbar-desktops'), 'taskbar-desktops plus caché en body.mobile');
+  assert.ok(base.includes('body.mobile .taskbar-desktops'), 'règle mobile compacte pour les bureaux virtuels');
+  const media = base.match(/@media \(max-width: 820px\) \{[\s\S]*?\.taskbar-desktops \{[^}]*\}/);
+  assert.ok(media, 'bureaux virtuels visibles aussi sur petits écrans (media query)');
+  // swipe horizontal sur le bureau
+  const desk = await readFile(join(ROOT, 'src/ui/desktop.js'), 'utf8');
+  assert.ok(desk.includes("pointerType !== 'touch'") && desk.includes('swipeStart'), 'gesture swipe tactile sur le bureau');
+  assert.ok(desk.includes('ctx.switchDesktop(next)'), 'le swipe appelle switchDesktop');
+  // fenêtres plein écran auto en mobile
+  const win = await readFile(join(ROOT, 'src/ui/windows.js'), 'utf8');
+  assert.ok(win.includes('maximized: mobile && !opts.noMaximize'), 'fenêtres plein écran auto en mobile');
+  // viewport + détection tactile
+  const idx = await readFile(join(ROOT, 'index.html'), 'utf8');
+  assert.ok(idx.includes('width=device-width, initial-scale=1'), 'viewport mobile');
+  const main = await readFile(join(ROOT, 'src/main.js'), 'utf8');
+  assert.ok(main.includes("pointer: coarse"), 'détection pointer:coarse (tactile)');
+});

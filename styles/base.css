@@ -313,9 +313,20 @@ body.mobile .task-btn-title {
   display: none;
 }
 
-body.mobile .taskbar-save,
-body.mobile .taskbar-desktops {
+body.mobile .taskbar-save {
   display: none;
+}
+
+/* v1.24.0 : bureaux virtuels TOUJOURS accessibles au tactile (barre compacte) */
+body.mobile .taskbar-desktops {
+  display: flex;
+  gap: 4px;
+}
+body.mobile .taskbar-desktops button {
+  min-width: 34px;
+  height: 34px;
+  font-size: 12px;
+  padding: 0 6px;
 }
 
 body.mobile .clock-time {
@@ -493,9 +504,20 @@ body.mobile .lock-pin {
   }
 
   .taskbar-save,
-  .taskbar-desktops,
   .br-hint {
     display: none;
+  }
+
+  /* v1.24.0 : petits écrans = bureaux virtuels visibles (tactile) */
+  .taskbar-desktops {
+    display: flex;
+    gap: 4px;
+  }
+  .taskbar-desktops button {
+    min-width: 34px;
+    height: 34px;
+    font-size: 12px;
+    padding: 0 6px;
   }
 
   .task-btn-title {
