@@ -10,7 +10,10 @@ import { scanAppCode, sanitizeScan, isVerifiedScan, sanitizeVerified } from './s
 export const PUBLISHED_FILE = 'published';
 export const COMMUNITY_CATEGORY = '🧑‍💻 Communauté';
 export const USER_APP_PREFIX = 'user-';
+export const OSS_APP_PREFIX = 'oss-'; // v1.24.0 : apps open-source embarquées (voir ossstore.js)
+const APP_ID_PREFIX = '(?:' + USER_APP_PREFIX + '|' + OSS_APP_PREFIX + ')';
 export const MAX_CODE = 20000;
+export const MAX_CODE_OSS = 300000; // v1.24.0 : apps open-source embarquées (HTML complet) — limite relevée pour le préfixe oss-
 export const MIN_CODE = 32;
 
 // Apps de test temporaires (mémoire uniquement, jamais persistées)
@@ -36,10 +39,10 @@ function shortHash(str) {
   return (Math.abs(h) >>> 0).toString(36).slice(0, 6);
 }
 
-export function validateAppSource(code) {
+export function validateAppSource(code, maxCode = MAX_CODE) {
   const c = String(code || '');
   if (c.trim().length < MIN_CODE) return 'Code trop court (minimum ' + MIN_CODE + ' caractères).';
-  if (c.length > MAX_CODE) return 'Code trop long (maximum ' + MAX_CODE + ' caractères).';
+  if (c.length > maxCode) return 'Code trop long (maximum ' + maxCode + ' caractères).';
   if (!/export\s+(async\s+)?function\s+mount\b/.test(c) && !/export\s+(const|let|var)\s+mount\s*=/.test(c)) {
     return 'Il faut exporter une fonction mount : `export function mount(body, winCtx) { … }`';
   }
@@ -137,7 +140,8 @@ export function sanitizePublished(input) {
     const id = String(a.id || '');
     const name = String(a.name || '').trim().slice(0, 40);
     const code = String(a.code || '');
-    if (!id.startsWith(USER_APP_PREFIX) || seen.has(id) || !name || validateAppSource(code)) continue;
+    if (!id.startsWith(USER_APP_PREFIX) && !id.startsWith(OSS_APP_PREFIX)) continue;
+    if (seen.has(id) || !name || validateAppSource(code, id.startsWith(OSS_APP_PREFIX) ? MAX_CODE_OSS : MAX_CODE)) continue;
     seen.add(id);
     out.push({
       id,
@@ -175,7 +179,7 @@ export function publishApp(vfs, def) {
   const data = loadPublished(vfs);
   const base = slugify(def.name) + '-' + shortHash(def.name + '|' + def.code + '|' + Date.now());
   const taken = new Set([...data.apps.map((a) => a.id), ...APPS.map((a) => a.id), ...runtimeApps.keys()]);
-  const requested = typeof def.id === 'string' && new RegExp('^' + USER_APP_PREFIX + '[a-z0-9-]{3,40}$').test(def.id) ? def.id : null;
+  const requested = typeof def.id === 'string' && new RegExp('^' + APP_ID_PREFIX + '[a-z0-9-]{3,40}$').test(def.id) ? def.id : null;
   let id = requested && !taken.has(requested) ? requested : USER_APP_PREFIX + base;
   let i = 2;
   while (taken.has(id)) id = USER_APP_PREFIX + base + '-' + i++;
@@ -206,7 +210,7 @@ export function publishApp(vfs, def) {
   const fullScan = def.scan && Array.isArray(def.scan.findingsList) ? def.scan : scanAppCode(app.code);
   app.scan = sanitizeScan(fullScan);
   if (!app.verified && isVerifiedScan(fullScan)) app.verified = { at: now, score: fullScan.score };
-  const err = validateAppSource(app.code);
+  const err = validateAppSource(app.code, app.id.startsWith(OSS_APP_PREFIX) ? MAX_CODE_OSS : MAX_CODE);
   if (err) throw new Error(err);
   if (!app.name) throw new Error('Nom requis.');
   data.apps.push(app);
@@ -221,7 +225,7 @@ export function updatePublishedApp(vfs, id, patch) {
   const prev = data.apps[i];
   const now = new Date().toISOString().slice(0, 10);
   const merged = { ...prev, ...patch, id, updatedAt: now };
-  const err = validateAppSource(merged.code);
+  const err = validateAppSource(merged.code, merged.id.startsWith(OSS_APP_PREFIX) ? MAX_CODE_OSS : MAX_CODE);
   if (err) throw new Error(err);
   if (!String(merged.name || '').trim()) throw new Error('Nom requis.');
   const note = String(patch.changelogNote || '').trim().slice(0, 200);

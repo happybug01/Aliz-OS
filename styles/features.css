@@ -859,3 +859,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--border-strong); border
 .cp-sesshint { font-size: 11px; }
 .cp-bundled-h { margin: 4px 2px 8px; font-size: 13px; color: var(--accent); }
 .cp-card.cp-bundled { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+/* v1.24.0 — Store open-source : iframe sandboxée des apps web embarquées */
+.oss-host { padding: 0 !important; overflow: hidden; }
+.oss-frame { width: 100%; height: 100%; border: 0; display: block; background: #0b0e1a; }
+.st-oss-card { border-color: color-mix(in srgb, #2fbf71 45%, var(--border)); }
+.st-oss-card .st-card-meta b { color: #2fbf71; }

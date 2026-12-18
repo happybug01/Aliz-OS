@@ -1,8 +1,9 @@
 import { APPS } from '../core/apps.js';
-import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, bumpDownload, buildPreviewSrcdoc, COMMUNITY_CATEGORY } from '../core/publisher.js';
+import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, bumpDownload, buildPreviewSrcdoc, publishApp, findPublished, COMMUNITY_CATEGORY } from '../core/publisher.js';
 import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured, isGame } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
+import { OSS_APPS, OSS_CATEGORY, ossAppDef, jsdelivrEntryUrl } from '../core/ossstore.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -206,6 +207,85 @@ export function mount(body, winCtx) {
     return el;
   }
 
+  // v1.24.0 — Store open-source : vraies apps web open-source (GitHub) installables dans l'OS
+  async function doInstallOss(entry, btn) {
+    btn.disabled = true; btn.textContent = '⏳ Téléchargement…';
+    try {
+      const r = await fetch(jsdelivrEntryUrl(entry));
+      if (!r.ok) throw new Error(`jsDelivr HTTP ${r.status}`);
+      const html = await r.text();
+      if (!html || html.length < 100 || !/<html|<!doctype/i.test(html)) throw new Error('HTML invalide (entrée introuvable ?)');
+      const def = ossAppDef(entry, html, scanAppCode); // scan de sécurité sur le HTML téléchargé
+      let app = findPublished(winCtx.vfs, entry.id);
+      if (!app) app = publishApp(winCtx.vfs, def);
+      state = install(state, app.id, catalog());
+      persist();
+      bumpDownload(winCtx.vfs, app.id);
+      winCtx.notify(`🌍 « ${app.name} » installée — open-source ${entry.license} (${entry.repo})`, 'success', 6000);
+      render();
+      setTimeout(() => winCtx.openApp(app.id), 500);
+    } catch (e) {
+      btn.disabled = false; btn.textContent = '⬇ Installer';
+      winCtx.notify(`🌍 Échec de l’installation de « ${entry.name} » : ${e.message}`, 'error', 7000);
+    }
+  }
+
+  function ossCard(entry) {
+    const el = document.createElement('div');
+    el.className = 'st-card st-oss-card';
+    const done = isInstalled(state, entry.id);
+    el.innerHTML = `
+      <div class="st-card-icon">${entry.icon}</div>
+      <div class="st-card-main fx-grow">
+        <div class="st-card-name"></div>
+        <div class="st-card-desc"></div>
+        <div class="st-card-meta">🌍 open-source · <b>${entry.license}</b> · <span class="fx-muted">github.com/${entry.repo}@${entry.ref}</span></div>
+      </div>
+      <div class="st-card-actions"></div>`;
+    el.querySelector('.st-card-name').textContent = entry.name;
+    el.querySelector('.st-card-desc').textContent = entry.desc;
+    const actions = el.querySelector('.st-card-actions');
+    if (done) {
+      const open = document.createElement('button');
+      open.className = 'fe-btn st-open primary';
+      open.textContent = '▶ Ouvrir';
+      open.addEventListener('click', (e) => { e.stopPropagation(); winCtx.openApp(entry.id); });
+      actions.appendChild(open);
+      const del = document.createElement('button');
+      del.className = 'fe-btn st-uninstall';
+      del.textContent = '🗑';
+      del.title = 'Désinstaller';
+      del.addEventListener('click', (e) => { e.stopPropagation(); doUninstall(entry.id); });
+      actions.appendChild(del);
+    } else {
+      const btn = document.createElement('button');
+      btn.className = 'fe-btn st-install primary';
+      btn.textContent = '⬇ Installer';
+      btn.addEventListener('click', (e) => { e.stopPropagation(); doInstallOss(entry, btn); });
+      actions.appendChild(btn);
+    }
+    return el;
+  }
+
+  function renderOssList(q) {
+    const needle = String(q || '').trim().toLowerCase();
+    const list = OSS_APPS.filter((a) => !needle || `${a.name} ${a.desc} ${a.repo} ${a.license}`.toLowerCase().includes(needle));
+    const sec = document.createElement('div');
+    sec.className = 'st-section-title';
+    sec.textContent = `🌍 Applications open-source du web (${list.length}) — GitHub + jsDelivr, licence affichée, exécutées en sandbox`;
+    bodyEl.appendChild(sec);
+    const grid = document.createElement('div');
+    grid.className = 'st-grid st-available-grid';
+    for (const a of list) grid.appendChild(ossCard(a));
+    if (!list.length) grid.innerHTML = '<div class="fx-empty">Aucune app open-source ne correspond</div>';
+    bodyEl.appendChild(grid);
+    const note = document.createElement('div');
+    note.className = 'fx-muted';
+    note.style.cssText = 'margin:10px 4px;font-size:12px';
+    note.textContent = 'Règle de l’OS : seules les licences libres (MIT, ISC, BSD, Apache-2.0, CC0, GPL…) sont proposées. Le code téléchargé est audité (scan de sécurité) puis embarqué dans votre OS et tourne dans une machine virtuelle iframe (sandbox) — vos données restent chez vous.';
+    bodyEl.appendChild(note);
+  }
+
   function renderList() {
     const q = searchEl.value;
     const filtered = sortCatalog(byCategory(searchCatalog(catalog(), q), cat), sort, q, catalog());
@@ -214,7 +294,7 @@ export function mount(body, winCtx) {
     countEl.textContent = `${installed.length} installée(s) · ${available.length} disponible(s)`;
 
     catsEl.innerHTML = '';
-    for (const c of [...new Set(['Tous', COMMUNITY_CATEGORY, ...categories(catalog())])]) {
+    for (const c of [...new Set(['Tous', OSS_CATEGORY, COMMUNITY_CATEGORY, ...categories(catalog())])]) {
       const b = document.createElement('button');
       b.className = 'fe-btn st-cat' + (c === cat ? ' current' : '');
       b.textContent = c;
@@ -223,6 +303,8 @@ export function mount(body, winCtx) {
     }
 
     bodyEl.innerHTML = '';
+    // v1.24.0 : catégorie « 🌍 Open-source » = vraies apps web open-source (GitHub, MIT/ISC…) installables
+    if (cat === OSS_CATEGORY) { renderOssList(q); return; }
     // v1.21.0 : jeux publiés par la communauté mis en avant sur l'accueil
     const communityGames = catalog().filter((a) => a.published && isGame(a) && (!q || `${a.name} ${a.desc || ''} ${a.hint || ''}`.toLowerCase().includes(q.toLowerCase())));
     if (cat === 'Tous' && communityGames.length) {
@@ -245,6 +327,19 @@ export function mount(body, winCtx) {
       for (const f of feats) row.appendChild(card(f, isInstalled(state, f.id)));
       fw.appendChild(row);
       bodyEl.appendChild(fw);
+    }
+
+    // v1.24.0 : mise en avant des apps open-source non installées sur l'accueil
+    const ossLeft = OSS_APPS.filter((a) => !isInstalled(state, a.id) && (!q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase())));
+    if (cat === 'Tous' && ossLeft.length) {
+      const ow = document.createElement('div');
+      ow.className = 'st-featured';
+      ow.innerHTML = '<div class="st-section-title">🌍 Apps open-source du web (GitHub, MIT/ISC…) — installables en 1 clic</div>';
+      const row = document.createElement('div');
+      row.className = 'st-featured-row';
+      for (const a of ossLeft.slice(0, 8)) row.appendChild(ossCard(a));
+      ow.appendChild(row);
+      bodyEl.appendChild(ow);
     }
 
     const secI = document.createElement('div');
