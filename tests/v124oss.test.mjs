@@ -83,3 +83,36 @@ test('ossstore : fetchOssAppDef télécharge et valide le HTML (fetch simulé)',
   const notHtml = async () => ({ ok: true, status: 200, text: async () => '{"message":"Not Found"}' });
   await assert.rejects(() => fetchOssAppDef(OSS_APPS[0], notHtml), /non HTML|invalide/i);
 });
+
+test('ossstore : grands logiciels libres connus (mode 🌐 hébergé par l’auteur) — URLs https, licences, iframe sandboxée', async () => {
+  const { OSS_REMOTE_APPS, OSS_ALL, isRemoteEntry, buildRemoteAppModule, ossRemoteAppDef } = await import('../src/core/ossstore.js');
+  const { publishApp, findPublished, MAX_CODE_OSS, validateAppSource } = await import('../src/core/publisher.js');
+  const { createRoot, mkdir } = await import('../src/core/vfs.js');
+  const names = OSS_REMOTE_APPS.map(a => a.name).join(' ');
+  for (const big of ['LibreOffice', 'Jupyter', 'RetroArch', 'Excalidraw', 'draw.io', 'GeoGebra', 'Stellarium', 'Jitsi', 'Etherpad', 'HackMD']) {
+    assert.ok(names.includes(big), `présent dans le Store: ${big}`);
+  }
+  const ids = new Set();
+  for (const a of OSS_ALL) {
+    assert.match(a.id, /^oss-[a-z0-9-]{3,40}$/);
+    assert.ok(!ids.has(a.id)); ids.add(a.id);
+    assert.ok(OSS_LICENSES.includes(a.license), `licence libre ${a.id}: ${a.license}`);
+    if (isRemoteEntry(a)) assert.match(a.url, /^https:\/\/[^/]+(\/.*)?$/);
+    else assert.equal(a.entry, 'index.html');
+  }
+  assert.ok(OSS_ALL.length >= 15, '15 apps open-source au total');
+  // module distant : iframe src = URL, sandbox, PAS de srcdoc embarqué
+  const lo = OSS_REMOTE_APPS.find(a => a.id === 'oss-libreoffice');
+  const mod = buildRemoteAppModule(lo);
+  assert.ok(mod.includes('https://wasm-test.libreoffice.org/'), 'URL LibreOffice WASM');
+  assert.ok(mod.includes('f.src = URL'), 'iframe en src directe');
+  assert.ok(mod.includes('sandbox'), 'sandbox présent');
+  assert.ok(mod.includes('allow-same-origin'), 'origine distante conservée (storage du site) — PAS l’origine de l’OS');
+  assert.ok(!mod.includes('srcdoc'), 'pas de srcdoc pour une app distante');
+  assert.ok(validateAppSource(mod, MAX_CODE_OSS) === null);
+  const root = createRoot(); mkdir(root, '/.donnees');
+  const app = publishApp(root, ossRemoteAppDef(lo));
+  assert.equal(app.id, 'oss-libreoffice');
+  assert.ok(findPublished(root, 'oss-libreoffice'));
+  assert.ok(app.desc.includes('MPL-2.0'));
+});

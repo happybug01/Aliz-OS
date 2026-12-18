@@ -3,7 +3,7 @@ import { allApps, unpublishApp, invalidateLoaderCache, resolvePublishedLoader, b
 import { loadStoreState, saveStoreState, isInstalled, canUninstall, install, uninstall, categories, searchCatalog, byCategory, featured, isGame } from '../core/store.js';
 import { metaFor, SORTS, sortCatalog, isUpdateAvailable, recordInstall, recordUpdate, relatedApps, starsLabel, effectiveRating, userReviewsFor, addUserReview, seedShippedVersions } from '../core/storeMeta.js';
 import { scanAppCode, levelLabel, levelClass, LEVELS } from '../core/security.js';
-import { OSS_APPS, OSS_CATEGORY, ossAppDef, jsdelivrEntryUrl } from '../core/ossstore.js';
+import { OSS_ALL, OSS_CATEGORY, ossAppDef, ossRemoteAppDef, jsdelivrEntryUrl, isRemoteEntry } from '../core/ossstore.js';
 
 export function mount(body, winCtx) {
   const app = document.createElement('div');
@@ -209,19 +209,26 @@ export function mount(body, winCtx) {
 
   // v1.24.0 — Store open-source : vraies apps web open-source (GitHub) installables dans l'OS
   async function doInstallOss(entry, btn) {
-    btn.disabled = true; btn.textContent = '⏳ Téléchargement…';
+    const remote = isRemoteEntry(entry);
+    btn.disabled = true; btn.textContent = remote ? '⏳ Épinglage…' : '⏳ Téléchargement…';
     try {
-      const r = await fetch(jsdelivrEntryUrl(entry));
-      if (!r.ok) throw new Error(`jsDelivr HTTP ${r.status}`);
-      const html = await r.text();
-      if (!html || html.length < 100 || !/<html|<!doctype/i.test(html)) throw new Error('HTML invalide (entrée introuvable ?)');
-      const def = ossAppDef(entry, html, scanAppCode); // scan de sécurité sur le HTML téléchargé
+      let def;
+      if (remote) {
+        // app hébergée par l'auteur : on épingle l'URL (chargée ensuite dans une iframe sandboxée)
+        def = ossRemoteAppDef(entry);
+      } else {
+        const r = await fetch(jsdelivrEntryUrl(entry));
+        if (!r.ok) throw new Error(`jsDelivr HTTP ${r.status}`);
+        const html = await r.text();
+        if (!html || html.length < 100 || !/<html|<!doctype/i.test(html)) throw new Error('HTML invalide (entrée introuvable ?)');
+        def = ossAppDef(entry, html, scanAppCode); // scan de sécurité sur le HTML téléchargé
+      }
       let app = findPublished(winCtx.vfs, entry.id);
       if (!app) app = publishApp(winCtx.vfs, def);
       state = install(state, app.id, catalog());
       persist();
       bumpDownload(winCtx.vfs, app.id);
-      winCtx.notify(`🌍 « ${app.name} » installée — open-source ${entry.license} (${entry.repo})`, 'success', 6000);
+      winCtx.notify(`🌍 « ${app.name} » installée — ${entry.license}${remote ? ' · 🌐 en ligne' : ' · embarquée 📦'}`, 'success', 6000);
       render();
       setTimeout(() => winCtx.openApp(app.id), 500);
     } catch (e) {
@@ -239,7 +246,7 @@ export function mount(body, winCtx) {
       <div class="st-card-main fx-grow">
         <div class="st-card-name"></div>
         <div class="st-card-desc"></div>
-        <div class="st-card-meta">🌍 open-source · <b>${entry.license}</b> · <span class="fx-muted">github.com/${entry.repo}@${entry.ref}</span></div>
+        <div class="st-card-meta">🌍 open-source · <b>${entry.license}</b> · <span class="fx-muted">${isRemoteEntry(entry) ? '🌐 en ligne · ' + String(entry.url).replace(/^https?:\/\//, '').split('/')[0] : '📦 embarquée · github.com/' + entry.repo + '@' + entry.ref}</span></div>
       </div>
       <div class="st-card-actions"></div>`;
     el.querySelector('.st-card-name').textContent = entry.name;
@@ -269,7 +276,7 @@ export function mount(body, winCtx) {
 
   function renderOssList(q) {
     const needle = String(q || '').trim().toLowerCase();
-    const list = OSS_APPS.filter((a) => !needle || `${a.name} ${a.desc} ${a.repo} ${a.license}`.toLowerCase().includes(needle));
+    const list = OSS_ALL.filter((a) => !needle || `${a.name} ${a.desc} ${a.repo || ''} ${a.url || ''} ${a.license}`.toLowerCase().includes(needle));
     const sec = document.createElement('div');
     sec.className = 'st-section-title';
     sec.textContent = `🌍 Applications open-source du web (${list.length}) — GitHub + jsDelivr, licence affichée, exécutées en sandbox`;
@@ -330,7 +337,7 @@ export function mount(body, winCtx) {
     }
 
     // v1.24.0 : mise en avant des apps open-source non installées sur l'accueil
-    const ossLeft = OSS_APPS.filter((a) => !isInstalled(state, a.id) && (!q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase())));
+    const ossLeft = OSS_ALL.filter((a) => !isInstalled(state, a.id) && (!q || `${a.name} ${a.desc}`.toLowerCase().includes(q.toLowerCase())));
     if (cat === 'Tous' && ossLeft.length) {
       const ow = document.createElement('div');
       ow.className = 'st-featured';

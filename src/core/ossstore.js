@@ -40,7 +40,78 @@ export const OSS_APPS = [
   },
 ];
 
-export const OSS_LICENSES = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0', 'Unlicense', 'GPL-3.0', 'LGPL-3.0', 'MPL-2.0'];
+export const OSS_LICENSES = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0', 'Unlicense', 'GPL-2.0', 'GPL-3.0', 'LGPL-3.0', 'AGPL-3.0', 'MPL-2.0'];
+
+// v1.24.0 — « grands logiciels libres connus », édition web/WASM hébergée par l'auteur :
+// l'app est épinglée dans l'OS et chargée en direct dans une iframe sandboxée (🌐 nécessite Internet).
+// URLs vérifiées intégrables en iframe (pas de X-Frame-Options / frame-ancestors bloquant).
+export const OSS_REMOTE_APPS = [
+  {
+    id: 'oss-libreoffice', name: 'LibreOffice (WASM — LOWA)', icon: '🥬', url: 'https://wasm-test.libreoffice.org/',
+    license: 'MPL-2.0', author: 'The Document Foundation', category: 'Bureautique',
+    desc: 'VRAI LibreOffice compilé en WebAssembly (démo officielle TDF) : Writer, Calc, Impress… tourne 100 % dans votre navigateur. ⚠️ gros téléchargement (~200 Mo) au premier lancement, prototype.',
+    home: 'https://www.libreoffice.org/', w: 1100, h: 700,
+  },
+  {
+    id: 'oss-jupyter', name: 'JupyterLite (Python WASM)', icon: '📓', url: 'https://jupyterlite.github.io/demo/',
+    license: 'BSD-3-Clause', author: 'Project Jupyter', category: 'Dev',
+    desc: 'Jupyter dans le navigateur : notebooks Python (Pyodide/WebAssembly), calcul scientifique interactif — 100 % côté client.',
+    home: 'https://jupyterlite.github.io/', w: 1100, h: 700,
+  },
+  {
+    id: 'oss-retroarch', name: 'RetroArch Web Player', icon: '🎮', url: 'https://web.libretro.com/',
+    license: 'GPL-3.0', author: 'Libretro', category: 'Jeux',
+    desc: 'Émulateurs de consoles (NES, SNES, PSX, GBA…) en WebAssembly. Les ROMs restent à VOUS (copie légale) — l’émulateur est libre.',
+    home: 'https://www.libretro.com/', w: 1000, h: 640,
+  },
+  {
+    id: 'oss-excalidraw', name: 'Excalidraw', icon: '✏️', url: 'https://excalidraw.com/',
+    license: 'MIT', author: 'Excalidraw', category: 'Outils',
+    desc: 'Whiteboard/dessin « fait main » — diagrammes, maquettes, notes visuelles, export SVG/PNG.',
+    home: 'https://excalidraw.com/', w: 1000, h: 680,
+  },
+  {
+    id: 'oss-drawio', name: 'draw.io (diagrams.net)', icon: '📐', url: 'https://embed.diagrams.net/',
+    license: 'Apache-2.0', author: 'JGraph / diagrams.net', category: 'Outils',
+    desc: 'Schémas, organigrammes, diagrammes UML/réseau… (édition embed officielle, intégrable en iframe).',
+    home: 'https://www.diagrams.net/', w: 1100, h: 680,
+  },
+  {
+    id: 'oss-geogebra', name: 'GeoGebra Classic', icon: '📊', url: 'https://www.geogebra.org/classic',
+    license: 'GPL-3.0', author: 'GeoGebra / Markus Hohenwarter', category: 'Éducation',
+    desc: 'Géométrie, algèbre, calculatrice graphique et tableur — le logiciel éducatif célèbre, en ligne.',
+    home: 'https://www.geogebra.org/', w: 1100, h: 700,
+  },
+  {
+    id: 'oss-stellarium', name: 'Stellarium Web', icon: '🌌', url: 'https://stellarium-web.org/',
+    license: 'GPL-3.0', author: 'Stellarium', category: 'Éducation',
+    desc: 'Planétarium 3D en temps réel : ciel étoilé, constellations, satellites — directement dans l’OS.',
+    home: 'https://stellarium.org/', w: 1100, h: 700,
+  },
+  {
+    id: 'oss-jitsi', name: 'Jitsi Meet (visioconférence)', icon: '💬', url: 'https://meet.jit.si/',
+    license: 'Apache-2.0', author: 'Jitsi / 8x8', category: 'Internet',
+    desc: 'Visioconférence chiffrée de bout en bout, sans compte : créez une salle et partagez le lien.',
+    home: 'https://jitsi.org/', w: 1100, h: 700,
+  },
+  {
+    id: 'oss-etherpad', name: 'Etherpad (pad collaboratif)', icon: '📝', url: 'https://etherpad.org/',
+    license: 'Apache-2.0', author: 'Etherpad Foundation', category: 'Bureautique',
+    desc: 'Éditeur de texte collaboratif en temps réel (instance publique) : plusieurs curseurs, historique, chat.',
+    home: 'https://etherpad.org/', w: 1000, h: 640,
+  },
+  {
+    id: 'oss-hackmd', name: 'HackMD (Markdown collaboratif)', icon: '📋', url: 'https://hackmd.io/',
+    license: 'AGPL-3.0', author: 'HackMD', category: 'Bureautique',
+    desc: 'Markdown collaboratif avec aperçu live, présentations (slides), tableaux et diagrammes mermaid.',
+    home: 'https://hackmd.io/', w: 1000, h: 640,
+  },
+];
+
+export function isRemoteEntry(a) { return !!a && typeof a.url === 'string' && a.url.startsWith('https://'); }
+
+// Toutes les entrées du Store open-source (embarquées GitHub + hébergées par l'auteur)
+export const OSS_ALL = [...OSS_APPS, ...OSS_REMOTE_APPS];
 
 export function jsdelivrBase(repo, ref) {
   return `https://cdn.jsdelivr.net/gh/${repo}@${ref}/`;
@@ -127,4 +198,45 @@ export async function fetchOssAppDef(entry, fetchImpl) {
   if (!html || html.length < 50) throw new Error('HTML trop court — repo/entrée invalide ?');
   if (!/<html|<!doctype/i.test(html)) throw new Error('Réponse non HTML (fichier introuvable ?)');
   return ossAppDef(entry, html, null);
+}
+
+// ---- mode « hébergé par l'auteur » (🌐 en ligne) : iframe src directe, sandboxée ----
+// Module publiable qui charge l'URL distante dans une iframe sandboxée (origine opaque).
+export function buildRemoteAppModule(entry) {
+  const url = String(entry.url);
+  const safe = JSON.stringify(url).replace(/<\//g, '<\\/');
+  return [
+    '// App web hébergée par son auteur, épinglée dans Aliz-OS — iframe sandboxée (src distante).',
+    'export function mount(body, winCtx) {',
+    '  const URL = ' + safe + ';',
+    '  body.classList.add("oss-host");',
+    '  const f = document.createElement("iframe");',
+    '  f.className = "oss-frame";',
+    '  f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads");',
+    '  f.setAttribute("referrerpolicy", "no-referrer");',
+    '  f.setAttribute("allow", "camera; microphone; fullscreen; clipboard-read; clipboard-write");',
+    '  f.src = URL;',
+    '  body.appendChild(f);',
+    '  if (winCtx && typeof winCtx.setTitle === "function") winCtx.setTitle("🌐 " + ' + JSON.stringify(entry.name) + ');',
+    '  return function cleanup() { f.remove(); };',
+    '}',
+  ].join('\n');
+}
+
+// Définition publiable d'une app distante (pas de téléchargement : le code est notre wrapper).
+export function ossRemoteAppDef(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    icon: entry.icon,
+    category: entry.category,
+    hint: `${entry.author} · ${entry.license} · 🌐 en ligne (hébergé par l'auteur)`,
+    desc: `${entry.desc} — Source/hébergement : ${entry.home} (licence ${entry.license}).`,
+    version: '1.0.0',
+    publisher: entry.author + ' (open-source)',
+    w: entry.w || 1000,
+    h: entry.h || 640,
+    code: buildRemoteAppModule(entry),
+    changelogNote: `App web « ${entry.name} » épinglée (${entry.url}, licence ${entry.license})`,
+  };
 }

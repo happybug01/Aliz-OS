@@ -53,6 +53,16 @@ Le Store 🛍️ propose une catégorie **« 🌍 Open-source »** : de vraies a
 - **Installer en 1 clic** : le HTML est téléchargé via jsDelivr (CORS ok), **scanné** (audit src/core/security.js), puis **publié embarqué** dans l'OS (préfixe oss-, limite 300 Ko) → fonctionne ensuite **hors-ligne**
 - **Exécution sandboxée** : l'app tourne dans une iframe sandbox="allow-scripts …" **sans allow-same-origin** → origine opaque, impossible d'atteindre l'OS ou vos fichiers ; base jsDelivr pour les assets, shim localStorage en mémoire
 - Licence + repo affichés sur chaque fiche ; désinstallable comme toute app du Store
+### 🌐 Grands logiciels libres connus (édition web/WASM hébergée par l’auteur)
+
+En plus des apps GitHub embarquées, le Store épingle les **vraies éditions web** de logiciels libres célèbres (URLs vérifiées intégrables en iframe, licence affichée) :
+
+- 🥬 **LibreOffice** (WASM/LOWA, MPL-2.0, démo officielle TDF — ~200 Mo au 1ᵉʳ lancement)
+- 📓 **JupyterLite** (notebooks Python WASM/Pyodide, BSD-3) · 🎮 **RetroArch Web Player** (émulateurs WASM, GPL-3, ROMs à vous)
+- ✏️ **Excalidraw** (MIT) · 📐 **draw.io/diagrams.net** (Apache-2.0) · 📊 **GeoGebra** (GPL-3) · 🌌 **Stellarium Web** (GPL-3)
+- 💬 **Jitsi Meet** (visio E2EE, Apache-2.0) · 📝 **Etherpad** (Apache-2.0) · 📋 **HackMD** (AGPL-3)
+
+Ces apps 🌐 se chargent en direct dans une iframe sandboxée (`src` distante, origine conservée mais isolée de l’OS) → nécessitent Internet ; les apps 📦 GitHub sont embarquées et marchent hors-ligne.
 ## 🧩 v1.24.0 — Couche de compatibilité (vrais jeux & apps existants)
 
 1. **🎮 Jeux Flash .swf réels** → émulateur **Ruffle (WASM)** dans une VM sandboxée (iframe) — vos .swf + démo intégrée
