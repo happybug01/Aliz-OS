@@ -46,6 +46,13 @@
 2. **🗄️ Aliz-DB** — **moteur SQL embarqué** (`src/core/sql.js`) : `CREATE TABLE`, `INSERT`, `SELECT` avec `JOIN`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, agrégats (`COUNT/SUM/AVG/MIN/MAX`), `UPDATE`, `DELETE`, `DROP`, `SHOW TABLES`, expressions arithmétiques/comparaisons/`AND OR NOT`/`IN`/`LIKE`. Console dans l'app **Aliz-DB** (Ctrl+Entrée, exemples, tables de démo `films`/`realisateurs`, résultats en table ASCII) **et** commande `sql "…"` dans le terminal. Persistance dans `/.donnees/aldb.json`.
 3. **⚡ Automatisations** — règles **« quand → alors »** (`src/core/automations.js`) : 8 déclencheurs (`startup`, `app-opened`, `file-created`, `file-modified`, `file-deleted`, `alarm`, `daily`, `manual`) et 8 actions (`notify`, `open-app`, `run-cmd`, `move-file`, `copy-file`, `save`, `lock`, `sound`). L'app **Automatisations** permet de créer/éditer/tester (🧪) les règles ; chaque exécution est écrite dans le **journal** (`/.donnees/automations-log.json`). Les événements sont émis par le noyau via `ctx.emit(...)` (ouverture d'app, démarrage, alarmes, fichiers créés/modifiés/supprimés dans l'Explorateur et le terminal `echo >`, `mkdir`, `rm`, `restore`).
 
+## 🌍 v1.24.0 — Store open-source (vraies apps du web, licences libres)
+
+Le Store 🛍️ propose une catégorie **« 🌍 Open-source »** : de vraies applications web open-source hébergées sur GitHub (licence vérifiée MIT/ISC…) : 2048 (gabrielecirulli), jspaint (1j01), Tower Game (iamkun), HexGL (BKcore), Markdown Editor (jbt)…
+
+- **Installer en 1 clic** : le HTML est téléchargé via jsDelivr (CORS ok), **scanné** (audit src/core/security.js), puis **publié embarqué** dans l'OS (préfixe oss-, limite 300 Ko) → fonctionne ensuite **hors-ligne**
+- **Exécution sandboxée** : l'app tourne dans une iframe sandbox="allow-scripts …" **sans allow-same-origin** → origine opaque, impossible d'atteindre l'OS ou vos fichiers ; base jsDelivr pour les assets, shim localStorage en mémoire
+- Licence + repo affichés sur chaque fiche ; désinstallable comme toute app du Store
 ## 🧩 v1.24.0 — Couche de compatibilité (vrais jeux & apps existants)
 
 1. **🎮 Jeux Flash .swf réels** → émulateur **Ruffle (WASM)** dans une VM sandboxée (iframe) — vos .swf + démo intégrée
